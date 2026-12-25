@@ -1,3 +1,5 @@
+import {phonePage} from './phone.js';
+import {renderBoard} from './board.js';
 import {imageBytes,usesNetwork} from './media.js';
 const make=(tag,cls,text)=>{
  const node=document.createElement(tag);
@@ -138,7 +140,8 @@ function paintQueue(tasks,meta,defer){
     catch(err){
        if(!alive())return;
        free(job.node);
-       job.node.append(make('small','missing',err.message+' · '+job.part.sprite));
+       if(job.onMissing)job.onMissing(err.message);
+       else job.node.append(make('small','missing',err.message+' · '+job.part.sprite));
     }
  }
  if(!defer||!('IntersectionObserver' in window)){
@@ -177,9 +180,15 @@ function paintQueue(tasks,meta,defer){
     job.node.style.width=Math.max(1,Math.abs(w))+'px';
     job.node.style.aspectRatio=Math.max(1,Math.abs(w))+' / '+Math.max(1,Math.abs(h));
     job.node.classList.add('reserved');
+    // Small generated controls are cheap and need to remain available when
+    // their buttons scroll in and out of the viewport during adjustments.
+    if(tasks.length<=12&&Math.abs(h)<=40&&Math.abs(w)<=640&&job.part.layers?.every(l=>['fill','pixels'].includes(l.kind))){
+       job.visible=true;queue.add(job);continue;
+    }
     lookup.set(job.node,job);
     observer.observe(job.node);
  }
+ pump();
 }
 function legible(hex){
  if(!hex?.startsWith('#'))return '';
@@ -189,14 +198,22 @@ function legible(hex){
  return hex;
 }
 const textFor=p=>p.text??'';
-const divider=/^[─—━=－―\-]{6,}$/;
+const divider=/^[─—━=－―＿￣\-]{6,}$/;
 const trimRule=t=>t.replace(/[─—━－―]{4,}/g,'').replace(/[ \t\u3000]{3,}/g,' ');
 function currentRows(rows,expanded){
  if(expanded||rows.length<=34)return rows;
  const first=rows.findIndex(l=>l.parts.some(p=>p.input!=null));
  // Keep the context just above a prompt, including the picture that belongs to it.
  let start=first<0?rows.length-38:Math.max(0,first-14);
- if(rows.length<=65&&first>=32&&rows[2]?.parts.some(p=>p.sprite))start=31;
+ if(first>0){
+   for(let j=first-1;j>start;j--){
+     const raw=rows[j].parts.map(textFor).join('').trim();
+     if(/^[-+]?\d{1,6}$/.test(raw)&&/^\s*\[\s*\d+\s*\]/.test(rows[j-1].parts.map(textFor).join(''))){
+       start=j+1;break;
+     }
+   }
+ }
+ if(rows.length<=65&&first>=32&&rows[2]?.parts.some(p=>p.sprite))start=Math.max(start,31);
  return rows.slice(Math.max(0,start));
 }
 function compactButtons(row){
@@ -208,11 +225,17 @@ function compactButtons(row){
     if(!m)return null;
     const value=b.dataset.input;
     const text=(m[1]===value?m[2]:m[2]===value?m[1]:'').trim();
-    if(!text||/^-+$/.test(text)||text.length>10||/^\[/.test(text))return null;
+    if(!text||/^-+$/.test(text)||text.length>22||/^\[/.test(text))return null;
     return [value,text];
  });
- if(!labels.every(Boolean)||buttons.length<2)return;
+ if(!labels.every(Boolean)||!buttons.length)return;
+ if(buttons.length===1){
+    row.classList.add('standalone');
+    buttons[0].replaceChildren(make('small','shortcut',labels[0][0]),make('span','caption',labels[0][1]));
+    return;
+ }
  row.classList.add('choices');
+ if(labels.some(([,t])=>t.length>9))row.classList.add('long-choices');
  buttons.forEach((b,i)=>b.replaceChildren(make('small','shortcut',labels[i][0]),make('span','caption',labels[i][1])));
 }
 export async function render(container,frame,meta,send,{grid=false,expanded=false,fonts=new Map()}={}){
@@ -289,12 +312,20 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     target.append(span);
   }
   if(!grid)for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration,[data-face]'))b.textContent=b.dataset.input;
-  if(!grid&&button)compactButtons(el);
+  if(!grid&&button){
+    compactButtons(el);
+    if(el.querySelectorAll('button').length===5&&line.parts.some(p=>p.sprite&&p.rect?.[2]>=220&&p.rect[3]<=40)){
+      el.classList.add('color-ramp');
+    }
+  }
   parent.append(el);
  }
- for(const line of currentRows(frame.lines,expanded))row(line,views);
+ const rows=currentRows(frame.lines,expanded);
+ const ctx={make,send,tasks,fonts,row};
+ if(grid||expanded||frame.mode==='PrimitiveMouseKey'||(!renderBoard(views,frame.lines,rows,ctx)&&!phonePage(views,rows,ctx))){
+   for(const line of rows)row(line,views);
+ }
  stop();
  await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
  container.replaceChildren(views);
 }
-

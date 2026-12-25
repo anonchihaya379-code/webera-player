@@ -1,0 +1,205 @@
+import {readBoard,turn,tidy,text,live,labels,clean,vacant} from './board-reader.js';
+
+export function renderBoard(parent,lines,visible,{make,send,tasks,fonts,row}){
+ const first=lines.length-visible.length;
+ const b=readBoard(lines,first);
+ if(!b)return false;
+ const {start,end,tabs,edges,art,middle,stats,active}=b;
+ const panel=make('div','table-panel'+(active?' table-active':''));
+ const field=make('div','field'),menu=make('div','field-menu');
+ const extra=make('div','field-details');
+ extra.hidden=true;
+ const used=new Set();
+ // A repeated single-layer image in vacant positions is a background. Avoid
+ // painting it on top of the fallback label in an occupied cell.
+ const blankImages=new Set();
+ const background=p=>p?.layers?.length===1&&p.layers[0].kind==='image'?p.layers[0].value:null;
+ for(const n of [1,2])edges[n].cells.forEach((cell,i)=>{
+   const id=background(art[n-1]?.[i]);
+   if(id&&vacant(cell))blankImages.add(id);
+ });
+ function control(part,cls,label,desc){
+   const enabled=part&&live(part);
+   const el=make(enabled?'button':'div',cls+(enabled?' option':''),label);
+   if(enabled){
+     el.type='button';el.dataset.input=part.input;
+     el.onclick=e=>send(part.input,e);used.add(part);
+   }
+   const hint=desc||part?.hint;
+   if(hint){el.title=hint;el.setAttribute('aria-label',hint)}
+   return el;
+ }
+ function picture(el,part){
+   if(!part)return;
+   const node=make('span','illustration');
+   node.setAttribute('aria-hidden','true');
+   el.append(node);
+   tasks.push({node,part,onMissing:message=>{
+     if(!Array.from(extra.children).some(c=>c.textContent===message))
+       extra.append(make('div','field-note',message));
+   }});
+ }
+ function player(n){
+   const side=n?'对手':'我方',bar=make('div','field-player '+(n?'away':'home'));
+   const inputs=middle.filter(l=>l.parts.some(live)).map(l=>l.parts.filter(live)[n]);
+   const name=stats[0][n]||side;
+   const info=control(inputs[0],'field-name',null,side+' · '+name);
+   picture(info,art[2]?.[n]);
+   info.append(make('span','field-label',side+' · '+name));
+   const score=stats[1],life=score[n?score.length-1:0];
+   const points=control(inputs[1],'field-life','LP '+(life.match(/[\d+-]+$/)?.[0]||life),life);
+   const status=stats[2],counters=status[n?status.length-1:0];
+   const amounts=Array.from(counters.matchAll(/[:：]\s*(\d+)/g),m=>m[1]);
+   const rack=make('div','field-counts');
+   const kinds=['牌','手','墓','除'];
+   amounts.forEach((v,i)=>{
+     const item=make('span','',kinds[i]||'');
+     item.append(make('b','',v));rack.append(item);
+   });
+   bar.append(info,points,rack);field.append(bar);
+   extra.append(make('strong','field-title',side+' · '+name+'　'+life));
+   if(amounts.length)extra.append(make('div','field-note',amounts.map((v,i)=>(['卡组','手卡','墓地','除外'][i]||'')+' '+v).join('　')));
+ }
+ function lane(n){
+   const back=n===0||n===3,side=n<2?'对手':'我方',area=back?'魔陷':'怪兽';
+   const strip=make('div','field-lane '+(n<2?'away':'home')+(back?' support':' front'));
+   strip.setAttribute('role','group');strip.setAttribute('aria-label',side+area+'区');
+   edges[n].cells.forEach((cell,i)=>{
+     const parts=cell.flat(),key=parts.find(live),where=side+area+'区 '+(i+1);
+     const values=cell.map(labels);
+     if(vacant(cell)){
+       const blank=make('div','field-slot vacant');
+       blank.setAttribute('aria-label',where+' 空位');strip.append(blank);return;
+     }
+     const name=tidy(key?.text)||values[0].replace(/\s*[（(].*$/,'')||'卡片';
+     const full=key?.hint||name;
+     const card=control(key,'field-slot occupied',null,where+' · '+full);
+     const title=make('span','slot-name',name);
+     if([...name].length>5)title.classList.add('slot-long');
+     if(back){
+       const down=/[(（]里/.test(values[0]);
+       const type=down?values[1].replace(/(魔法|陷阱)$/,''):values[1];
+       card.append(title,make('span','slot-sub',down?'盖 · '+(type||values[1]):type));
+     }else{
+       const face=make('span','slot-image');
+       const sprite=art[n-1]?.[i];
+       face.append(make('span','slot-type',(values[2]||'').split(' ')[0]));
+       if(!blankImages.has(background(sprite)))picture(face,sprite);
+       const state=values.find(s=>/攻击表示|守备表示/.test(s))||'';
+       const position=state.includes('守备')?'守':state.includes('攻击')?'攻':'';
+       const level=values[1]?.match(/\d+/)?.[0];
+       const badge=[position,level?'★'+level:''].filter(Boolean).join(' ');
+       if(badge)face.append(make('span','slot-badge',badge));
+       const power=values[values.length-1].replace(/[【】\s]/g,'').replace('／','/');
+       card.append(face,title,make('span','slot-power',power));
+     }
+     strip.append(card);
+     const line=make('div','field-info');
+     line.append(make('strong','',where+' · '+full));
+     for(const group of cell){
+       const chunk=make('span');
+       for(const p of group){
+         if(!tidy(p.text)||p===key)continue;
+         if(p.face&&!fonts.has(p.face))continue;
+         const part=make('span','',tidy(p.text));
+         if(p.face)part.style.fontFamily=fonts.get(p.face).family+',sans-serif';
+         chunk.append(part);
+       }
+       if(chunk.textContent&&!/^[()（）]+$/.test(chunk.textContent))line.append(chunk);
+     }
+     extra.append(line);
+   });
+   field.append(strip);
+ }
+
+ function commands(){
+   const top=make('div','field-tabs'),hand=make('div','field-hand');
+   const actions=make('div','field-actions'),more=make('div','field-links');
+   const header=lines[tabs],page=text(header).match(/PAGE\s*[:：]\s*(\d+)/)[1];
+   const right=header.parts.find(p=>p.x>0&&p.text?.includes('┏'))?.x??Infinity;
+   for(const part of header.parts.filter(live)){
+     const chosen=part.text?.includes('▽');
+     const tab=control(part,'field-tab',clean(part.text));
+     tab.setAttribute('aria-pressed',String(chosen));top.append(tab);
+   }
+   const pager=make('div','field-pages');
+   const number=make('span','','第 '+page+' 页');
+   pager.append(number);top.append(pager);
+   let playing=false;
+   for(const line of lines.slice(tabs+1,end+1)){
+     if(/┗[━─]+[┷┛]/.test(text(line)))playing=true;
+     line.parts.forEach((part,i)=>{
+       if(!live(part))return;
+       const raw=tidy(part.text),label=clean(raw)||part.input;
+       if(part.x>=right)more.append(control(part,'field-link',label));
+       else if(/^[△▽]$/.test(raw)){
+         const prev=raw==='△';
+         const arrow=control(part,'field-page',prev?'‹':'›',prev?'上一页':'下一页');
+         prev?pager.prepend(arrow):pager.append(arrow);
+       }else if(playing){
+         const cls=/认输|投降/.test(label)?'concede':'proceed';
+         actions.append(control(part,cls,label));
+       }else{
+         const marker=tidy(line.parts[i-1]?.text).match(/[（(]([^）)]+)[)）]$/)?.[1].trim();
+         const item=control(part,'hand-card',null,(marker?marker+' · ':'')+(part.hint||label));
+         if(marker)item.append(make('small','hand-mark',marker));
+         item.append(make('span','',label));hand.append(item);
+         if(part.hint&&part.hint!==label)extra.append(make('div','field-note',label+' · '+part.hint));
+       }
+     });
+   }
+   if(!hand.childElementCount)hand.append(make('div','hand-empty','本页没有卡片'));
+   menu.append(top,hand,actions);
+   if(more.childElementCount){
+     const links=make('details','field-more');
+     links.append(make('summary','','查看信息'),more);menu.append(links);
+   }
+ }
+ if(active||first<=b.base){
+   const divider=make('div','field-turn');
+   turn(stats).forEach(label=>divider.append(make('span','',label)));
+   const toggle=make('button','field-toggle','详情');
+   toggle.type='button';toggle.setAttribute('aria-expanded','false');
+   toggle.onclick=()=>{
+     extra.hidden=!extra.hidden;toggle.textContent=extra.hidden?'详情':'收起';
+     toggle.setAttribute('aria-expanded',String(!extra.hidden));
+   };
+   divider.append(toggle);
+   player(1);lane(0);lane(1);
+   field.append(divider,extra);
+   lane(2);lane(3);player(0);
+   panel.append(field);
+   if(active){
+     for(const line of lines.slice(b.base+1,tabs)){
+       if(line.parts.some(p=>p.children))continue;
+       if(line.parts.some(live)||tidy(text(line))){
+         row(line,menu);line.parts.filter(live).forEach(p=>used.add(p));
+       }
+     }
+     commands();
+   }
+   const other=make('div','field-actions');
+   for(const line of lines.slice(start,end+1)){
+     for(const part of line.parts.filter(live)){
+       if(used.has(part))continue;
+       const label=tidy(part.text)||part.input;
+       if(/^[●◎]$/.test(label))other.append(control(part,'',label+' 菜单'));
+       else menu.append(control(part,'field-link',label));
+     }
+   }
+   if(other.childElementCount)extra.append(other);
+ }
+ const tail=lines.slice(end+1);
+ const pending=tail.some(l=>l.parts.some(live));
+ if(pending){
+   panel.classList.remove('table-active');
+   if(active)panel.classList.add('table-pending');
+ }
+ for(const line of tail){
+   if(!line.parts.some(live)&&/^(?:>>[—─]+MESSAGE[:：][—─]+|[—─]+>>>)\s*$/i.test(text(line)))continue;
+   row(line,menu);
+ }
+ if(menu.lastElementChild?.tagName==='HR')menu.lastElementChild.remove();
+ panel.append(menu);parent.append(panel);
+ return true;
+}

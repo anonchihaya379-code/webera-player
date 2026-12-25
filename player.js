@@ -1,6 +1,7 @@
 import {backup} from './backup.js';
 import * as db from './library.js';
 import {showMedia,disconnect} from './media.js';
+import {installLanguage,loadLanguage,changeLanguage,clearLanguage,localize} from './language.js';
 import {render,releaseArt} from './render.js';
 const el=id=>document.getElementById(id);
 let game,worker,frame,grid=false,expanded=false,timer,busy=false,uncommitted,op=0;
@@ -50,7 +51,10 @@ async function library(){
  el('edition').textContent='EEv52  /  '+game.version;
  el('subtitle').textContent=({title:'标题测试包',core:'核心测试包',full:'完整脚本包'})[game.scope]+'　·　'+await db.assetCount(game)+' 张本机图片';
  el('saves').hidden=false;
- el('importText').textContent='导入游戏或图片分卷';el('loadLabel').classList.remove('primary');
+ el('importText').textContent='导入游戏、图片或语言包';
+ const strings=await db.preference(['language-count',game.id]);
+ el('languageStatus').hidden=!strings;
+ el('languageStatus').textContent=strings?'已装本机语言包 · '+strings.toLocaleString()+' 条译文':'';el('loadLabel').classList.remove('primary');
  const installed=(await db.preference(['faces',game.id]))?.length||0;
  el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':(installed?'已装 '+installed+' 个本机字体。':'使用本机资源。')+'导入配套图片分卷可补全缺少的图片。';
  await listSaves();await showMedia(game,status,run);
@@ -133,6 +137,11 @@ select('pack',async selected=>{
     if(stop){message='导入已暂停，已完成的分卷已保留。重新选择整组 ZIP 可接着装。';break}
     const update=n=>status('导入 '+(i+1)+' / '+files.length+'　'+f.name+'　'+n+'%');
     update(0);
+    if(/\.eralang$/i.test(f.name)){
+      const n=await installLanguage(f);
+      message='简体中文语言包已安装，共 '+n.toLocaleString()+' 条。游戏内可切换中文和原文。';
+      continue;
+    }
     if(grouped.has(f)&&!existing){
       const active=await db.current();
       if(!active)throw Error('请先导入游戏主包，再导入图片。');
@@ -243,15 +252,25 @@ async function draw(scroll=true){
  const f=frame;
  const serial=++op;
  const screen=el('screen');
+ const previousProfile=screen.querySelector('.profile')?.dataset.profile;
+ const previousTop=screen.scrollTop;
  const holder=document.createElement('div');
- await render(holder,f,game,send,{grid,expanded,fonts});
+ await render(holder,grid?f:localize(f),game,send,{grid,expanded,fonts});
  if(op!==serial||!worker)return;
  screen.replaceChildren(...holder.children);
+ const board=screen.querySelector('.table-active');
+ const mobile=screen.querySelector('.phone-page');
+ el('running').classList.toggle('playing-table',!!board);
  screen.dataset.mode=f.mode;screen.dataset.revision=f.revision;
  if(scroll){
-   screen.scrollTop=screen.scrollHeight;
+   screen.scrollTop=previousProfile&&mobile?.dataset.profile===previousProfile?previousTop:board||mobile?0:screen.scrollHeight;
+   if(!grid)screen.scrollLeft=0;
    const options=screen.querySelectorAll('button.option');
-   if(!grid&&!expanded&&options.length>=6){
+   const prompt=screen.querySelector('.table-pending .field-menu>.row.options');
+   if(prompt){
+    const offset=prompt.getBoundingClientRect().top-screen.getBoundingClientRect().top;
+    if(offset<60)screen.scrollTop+=offset-60;
+   }else if(!board&&!mobile&&!grid&&!expanded&&options.length>=6){
     const first=options[0].getBoundingClientRect().top-screen.getBoundingClientRect().top;
     if(first<0)screen.scrollTop+=first-68;
    }
@@ -274,7 +293,17 @@ el('advance').onclick=()=>{
  worker.postMessage({type:'advance',revision:frame.revision});
 };
 el('controls').onsubmit=e=>{e.preventDefault();send(el('answer').hidden?'':el('answer').value)};
-el('layout').onclick=run(async()=>{grid=!grid;el('layout').textContent=grid?'手机排版':'原排版';await draw()});
+function showLanguage(on){
+ const toggle=el('language');
+ toggle.textContent=on?'中文':'原文';
+ toggle.setAttribute('aria-label',on?'已启用中文，点按查看原文':'已显示原文，点按切换中文');
+ toggle.setAttribute('aria-pressed',String(on));toggle.hidden=grid;
+}
+el('language').onclick=run(async()=>{
+ if(busy||!game||!worker)return;
+ showLanguage(await changeLanguage(game));await draw(false);
+});
+el('layout').onclick=run(async()=>{grid=!grid;el('language').hidden=grid;el('layout').textContent=grid?'手机排版':'原排版';await draw()});
 el('history').onclick=run(async()=>{expanded=!expanded;el('history').textContent=expanded?'收起':'历史';await draw()});
 el('play').onclick=run(async()=>{
  if(!game||worker||busy||el('home').dataset.loaded!=='true')return;
@@ -287,6 +316,7 @@ el('play').onclick=run(async()=>{
    if(!bytes)throw Error('游戏包已被清理，请重新导入');
    const saves=await db.allSaves(game,true);
    await loadFonts(game);
+   showLanguage(await loadLanguage(game));
    const w=worker=new Worker('./engine-worker.js',{type:'module'});working();
 
    w.onerror=e=>{if(worker===w){busy=false;clearWorking();status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
@@ -320,9 +350,10 @@ el('back').onclick=run(async()=>{
  if(uncommitted){if(!busy)el('retry').click();return}
  if(busy&&!worker)return;
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
- op++;pause();clearWorking();releaseArt();clearFonts();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
+ op++;pause();clearWorking();releaseArt();clearFonts();clearLanguage();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
  el('play').hidden=true;el('home').hidden=el('help').hidden=false;el('running').hidden=true;
+ el('running').classList.remove('playing-table');
  el('screen').replaceChildren();el('stats').textContent='';el('controls').hidden=true;status('');
  await library();
 });
