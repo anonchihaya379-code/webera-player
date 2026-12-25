@@ -148,3 +148,11 @@
  .table-active .field-actions button{font-size:13px;padding:4px 6px}
  .table-active .field-links button{font-size:13px;padding:3px}
 }
+
+.fight-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:stretch;margin:8px 0}
+.fight-card{background:#102630;border:1px solid #37535e;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:4px;font:13px/1.35 system-ui;overflow-wrap:anywhere}
+.fight-card small,.fight-arrow{color:#ffdc9c}
+.fight-card:last-child small{color:#8ddbc9}
+.fight-card b{font-size:12px;font-variant-numeric:tabular-nums}
+.fight-card span{font-size:11px;color:#abc6ce}
+.fight-arrow{align-self:center}

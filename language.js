@@ -4,6 +4,7 @@ import {current,preference,setPreference,setPreferences} from './library.js';
 // A pack can include optional plain-text help for existing menu actions. No script, resource,
 // input value or save is changed. Switches are local to one installed title.
 const basic=new Map(Object.entries({
+ 'デュエリストを呼び出す':'呼叫决斗者','怪兽を召唤する':'召唤怪兽','デュエリスト':'决斗者','パラ':'属性',
  'ソート':'排序','並替':'排序','並び替え':'排序','キーワード検索':'关键词搜索','検索':'搜索',
  'キャンセル':'取消','もとに戻す':'恢复原状','戻る':'返回','リストアップデート':'刷新列表',
  '全キャラ':'所有角色','キャラクター':'角色','ランダム':'随机','キャラ':'角色','リスト':'列表',
@@ -87,6 +88,11 @@ function translation(t){
    if(result)target=source[0]+result+source.slice(-1);
  }
  if(target)return prefix+target+tail;
+ // Mixed-language action labels may contain dictionary terms within a longer verb.
+ if(source.length<60&&/を召唤する|を呼び出す/.test(source)){
+   const parts=source.split(/\s*[/／]\s*/);
+   if(parts.every(s=>basic.has(s)))return prefix+parts.map(s=>basic.get(s)).join(' / ')+tail;
+ }
  const labeled=phrases.label(body);
  if(labeled!==body)return prefix+labeled+tail;
  // Built-in terms cover common interface labels only. Untranslated sentences

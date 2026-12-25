@@ -101,7 +101,7 @@ function mapPage(parent,lines,ctx){
 }
 export function phonePage(parent,lines,ctx){
  if(!lines.some(l=>l.parts.some(live)))return false;
- return dashboard(parent,lines,ctx)||profile(parent,lines,ctx)||savePage(parent,lines,ctx)||catalog(parent,lines,ctx)||
+ return contactMenu(parent,lines,ctx)||dashboard(parent,lines,ctx)||profile(parent,lines,ctx)||savePage(parent,lines,ctx)||catalog(parent,lines,ctx)||
    choicePage(parent,lines,ctx)||pagedList(parent,lines,ctx)||mapPage(parent,lines,ctx);
 }
 
@@ -264,4 +264,39 @@ function mapPicker(ctx, map) {
   details.appendChild(summary);
   details.appendChild(list);
   return details;
+}
+
+// The two columns can contain independent actions on the same printed line.
+function contactMenu(parent,lines,ctx){
+ const index=lines.findLastIndex(l=>/┏【[^】]+】[━\s]*┳【[^】]+】[━\s]*┓/.test(joined(l)));
+ if(index<0)return false;
+ const buttons=lines.slice(index).flatMap(l=>tokens(l).filter(live));
+ if(!['0','1','40','9999'].every(id=>buttons.some(p=>p.input===id))||
+    buttons.some(p=>!/^(0|1|40|3[1-5]|5\d|9999)$/.test(p.input)||p.sprite||p.children))return false;
+ const page=ctx.make('div','phone-page contacts');
+ const room=lines.slice(0,index);
+ const start=room.findIndex(l=>l.parts.some(live));
+ if(start>=0){
+   page.append(heading(ctx,'房间内角色'));
+   const list=ctx.make('div','contact-list'),byId=new Map();
+   for(const l of room.slice(start))if(l.parts.some(p=>live(p)||p.children))ctx.row(l,list);
+   for(const button of [...list.querySelectorAll('button[data-input]')]){
+     const id=button.dataset.input;
+     if(!byId.has(id))byId.set(id,ctx.make('div','contact-person'));
+     const person=byId.get(id);
+     if(button.querySelector('.illustration'))person.prepend(button);
+     else person.append(button);
+   }
+   list.replaceChildren(...byId.values());page.append(list);
+ }
+ for(const [title,match] of [['召唤与呼叫',/^[01]$/],['收藏',/^(40|3\d)$/],['最近呼叫',/^5\d$/],['',/^9999$/]]){
+   const group=buttons.filter(p=>match.test(p.input));
+   if(!group.length)continue;
+   if(title)page.append(heading(ctx,title));
+   for(const p of group){
+     const caption=label(p.text).replace(/^\[▷\s*(.+)\]$/,'$1').replace('批量调用','批量呼叫');
+     page.append(action(ctx,p,caption,'contact-entry'));
+   }
+ }
+ parent.append(page);return true;
 }

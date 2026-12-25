@@ -481,3 +481,26 @@
 #talkHint input{vertical-align:middle;min-height:20px;width:20px}
 #talk #talkNext{color:#a2e7d4;border-color:#488f80}
 @media(max-height:540px){#talkConfig[open] .talk-settings{min-height:160px}}
+
+.contacts .contact-entry{display:block;width:100%;margin:6px 0;min-height:44px;font-size:15px}
+
+.target-hero{display:flex;gap:7px;align-items:center;margin:6px 0}
+.target-hero>.row,.contacts .contact-person{line-height:1;margin:0!important}
+.target-hero .inner,.contacts .inner{margin:0;min-height:0}
+.target-hero button:has(.illustration),.contacts button:has(.illustration){padding:0;overflow:hidden}
+.target-hero .illustration,.contacts .contact-person .illustration{width:68px;height:80px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.target-hero canvas,.contacts .illustration canvas{max-height:80px;max-width:68px;object-fit:contain}
+.target-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;gap:4px}
+.target-info button.option{font-size:13px;padding:4px;min-height:42px}
+.target-info .meter-note{grid-column:1/-1}
+
+.level-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:9px;padding:7px 0}
+.level-item{font:13px/1.4 system-ui;color:#c7dce3}
+.level-track{display:flex;height:4px;border-radius:4px;overflow:hidden;margin-top:3px}
+.level-summary+.row{margin-top:5px}
+
+.target-hero .row .illustration,.contacts .contact-person .illustration{width:68px!important;height:80px!important}
+.contacts .contact-person{display:flex;gap:6px;align-items:stretch;padding:3px 0}
+.contacts .contact-person button:has(.illustration){width:70px;flex:none}
+.contacts .contact-person .illustration{height:44px!important}
+.contacts .contact-person button:not(:has(.illustration)){flex:1;min-width:0}

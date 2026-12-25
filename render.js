@@ -1,7 +1,7 @@
 import {interactions} from './language.js';
 import {compactStatus,rosterRow} from './dashboard.js';
 import {phonePage} from './phone.js';
-import {renderBoard} from './board.js';
+import {renderBoard,fightPanel} from './board.js';
 import {imageBytes,usesNetwork} from './media.js';
 const make=(tag,cls,text)=>{
  const node=document.createElement(tag);
@@ -143,6 +143,10 @@ function paintQueue(tasks,meta,defer){
        if(!alive())return;
        free(job.node);
        if(job.onMissing)job.onMissing(err.message);
+       else if(job.node.closest('.target-hero,.contacts')){
+         job.node.title=err.message;
+         job.node.append(make('small','missing','暂无图片'));
+       }
        else job.node.append(make('small','missing',err.message+' · '+job.part.sprite));
     }
  }
@@ -317,6 +321,7 @@ export async function render(container,frame,meta,send,{expanded=false,fonts=new
  if(expanded||frame.mode==='PrimitiveMouseKey'||(!renderBoard(views,frame.lines,rows,ctx)&&!phonePage(views,rows,ctx))){
    const adapt=frame.mode!=='PrimitiveMouseKey';
    for(let i=0;i<rows.length;i++){
+     if(adapt&&fightPanel(rows,i,views,make)){i+=9;empty=0;continue}
      const count=adapt&&compactStatus(rows,i,views,ctx);
      if(count){i+=count-1;empty=0;continue}
      if(adapt&&rosterRow(rows[i],views,ctx)){empty=0;continue}

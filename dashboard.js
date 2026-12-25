@@ -98,7 +98,10 @@ function room(parent,lines,ctx,first){
  }
  page.append(all);
  let list;
- for(const line of lines.slice(end+1)){
+ for(let i=end+1;i<lines.length;i++){
+   const line=lines[i];
+   const consumed=targetStatus(lines,i,page,ctx);
+   if(consumed){i+=consumed-1;list=null;continue}
    const keys=tokens(line).filter(live);
    const switcher=keys.length===1&&/^[▼＞▽>].*\[.*\]/.test(plain(keys[0].text));
    if(switcher){
@@ -110,6 +113,30 @@ function room(parent,lines,ctx,first){
      header.append(action(ctx,p,t[0]+' '+desc));
      page.append(header);continue;
    }
+   if(keys.some(p=>p.input==='2003'&&p.text.includes('[TARGET]'))){
+     const settings=make('details','phone-fold target-settings');
+     settings.append(make('summary','','角色显示设置'));
+     const choices=make('div','room-actions');
+     for(const p of keys)choices.append(action(ctx,p,plain(p.text).replace(/^(▼|▽).*TARGET\]/,(_,v)=>v==='▼'?'收起角色':'展开角色').replace(/[【】]/g,'')));
+     settings.append(choices);page.append(settings);list=null;continue;
+   }
+   if(line.parts.some(p=>p.children?.some(l=>l.parts.some(live)))){
+     const hero=make('div','target-hero');
+     ctx.row(line,hero);page.append(hero);list=null;continue;
+   }
+   if(keys.some(p=>p.input==='803')&&joined(line).includes('好感度')){
+     let hero=page.lastElementChild;
+     if(!hero?.matches('.target-hero')){hero=make('div','target-hero');page.append(hero)}
+     const body=make('div','target-info');
+     const rank=joined(line).match(/好感度[:：][^)]*/)?.[0];
+     for(const p of keys){
+       const name=plain(p.text).replace(/[【】\[\]]/g,'');
+       body.append(action(ctx,p,p.input==='2001'?name+' 详情':name));
+     }
+     if(rank)body.prepend(make('div','meter-note',plain(rank)));
+     hero.append(body);list=null;continue;
+   }
+   if(!keys.length&&/^[\s—━─└┘┴]+$/.test(joined(line))&&/[└┘┴]/.test(joined(line)))continue;
    if(!keys.length||keys.some(p=>p.sprite||!plain(p.text))){
      if(strip(joined(line))||keys.length){ctx.row(line,page);list=null}
      continue;
@@ -192,7 +219,55 @@ export function profile(parent,lines,ctx){
 
 // A waiting screen may have no active controls. Join only complete, passive
 // meter groups, including counters split by the script's desktop line width.
+// The side panel prints level names across line breaks and places five
+// progress bars on the line before their labels. Never consume active rows.
+function targetStatus(lines,start,parent,ctx){
+ if(!/【\s*(?:情调|体力)\s*】/.test(joined(lines[start])))return 0;
+ const block=[];
+ for(const l of lines.slice(start,start+20)){
+   if(l.parts.some(p=>live(p)||p.sprite||p.children||p.face||p.box||p.hint)||
+      !/[▅▄│]|Lv\s*\d/i.test(joined(l)))break;
+   block.push(l);
+ }
+ const raw=block.map(joined).join('');
+ if(!raw.includes('▄')||!raw.includes('Lv'))return 0;
+ const bars=gauges(ctx,block);
+ if(bars.childElementCount!==4)return 0;
+ const {make}=ctx;
+ const details=make('details','phone-fold level-summary');
+ details.append(make('summary','','角色状态详情'));
+ const grid=make('div','level-grid');
+ const spans=[];
+ let offset=0;
+ for(const p of block.flatMap(l=>l.parts)){
+   const str=p.text||'';
+   for(const m of str.matchAll(/▄+/g))spans.push([offset+m.index,m[0].length,p.color]);
+   offset+=str.length;
+ }
+ const spare=[...raw.matchAll(/\|(▄+)\|/g)];
+ let j=0;
+ const notes=raw.replace(/【[^】]+】[▅\s]+\(\s*\d+\s*\/\s*\d+\s*\)/g,'');
+ const levels=[...raw.matchAll(/([^\s│|【】()▅▄]+?)Lv\s*(\d+)\s*(▄*)/gi)];
+ for(const full of levels){
+   const [,name,value,track]=full;
+   const item=make('div','level-item',name+' Lv '+value);
+   const prior=track?null:spare[j++];
+   const pos=track?full.index+full[0].length-track.length:(prior?.index??-1)+1;
+   const size=track.length||prior?.[1].length||0;
+   const rail=make('div','level-track');
+   for(const [i,len,color] of spans)if(i>=pos&&i<pos+size){
+     const seg=make('i');seg.style.flex=String(len);seg.style.backgroundColor=color;rail.append(seg);
+   }
+   item.append(rail);grid.append(item);
+ }
+ const note=plain(notes.replace(/([^\s│|【】()▅▄]+?)Lv\s*\d+/gi,'').replace(/[▅▄│|]/g,' '));
+ if(note)details.append(make('div','meter-note',note));
+ details.append(grid);parent.append(bars,details);
+ return block.length;
+}
 export function compactStatus(lines,start,parent,ctx){
+ const count=targetStatus(lines,start,parent,ctx);
+ if(count)return count;
  const passive=l=>l&&!l.parts.some(p=>live(p)||p.sprite||p.face||p.children||p.box||p.hint);
  const first=lines[start];
  if(!passive(first)||!/^\s*[┃│\s]*【[^】]+】\s*▅/.test(joined(first)))return 0;

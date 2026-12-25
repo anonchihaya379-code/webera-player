@@ -2,7 +2,9 @@ import {readBoard,turn,tidy,text,live,labels,clean,vacant} from './board-reader.
 
 export function renderBoard(parent,lines,visible,{make,send,tasks,fonts,row}){
  const first=lines.length-visible.length;
- const b=readBoard(lines,first);
+ // Battle messages can push the hand footer just above the normal log window.
+ const attack=visible.findLastIndex(l=>/对\s*／|发起攻击|直接攻击/.test(text(l)));
+ const b=readBoard(lines,first)??(attack>=0?readBoard(lines,Math.max(0,first-20)):null);
  if(!b)return false;
  const {start,end,tabs,edges,art,middle,stats,active}=b;
  const panel=make('div','table-panel'+(active?' table-active':''));
@@ -157,7 +159,9 @@ export function renderBoard(parent,lines,visible,{make,send,tasks,fonts,row}){
      links.append(make('summary','','查看信息'),more);menu.append(links);
    }
  }
- if(active||first<=b.base){
+ const tail=lines.slice(end+1);
+ const battle=attack>=0&&first+attack>end&&/battle/i.test(stats[2].join(' '));
+ if(active||first<=b.base||battle){
    const divider=make('div','field-turn');
    turn(stats).forEach(label=>divider.append(make('span','',label)));
    const toggle=make('button','field-toggle','详情');
@@ -191,17 +195,42 @@ export function renderBoard(parent,lines,visible,{make,send,tasks,fonts,row}){
    }
    if(other.childElementCount)extra.append(other);
  }
- const tail=lines.slice(end+1);
  const pending=tail.some(l=>l.parts.some(live));
  if(pending){
    panel.classList.remove('table-active');
    if(active)panel.classList.add('table-pending');
  }
- for(const line of tail){
+ for(let i=0;i<tail.length;i++){
+   if(battle&&!tail[i].parts.some(live)&&/^(?:[—─]+|700)$/.test(tidy(text(tail[i]))))continue;
+   if(fightPanel(tail,i,menu,make)){i+=9;continue}
+   const line=tail[i];
    if(!line.parts.some(live)&&/^(?:>>[—─]+MESSAGE[:：][—─]+|[—─]+>>>)\s*$/i.test(text(line)))continue;
    row(line,menu);
  }
  if(menu.lastElementChild?.tagName==='HR')menu.lastElementChild.remove();
  panel.append(menu);parent.append(panel);
  return true;
+}
+
+// An attack inserts a separate pair of cards into the message log.
+export function fightPanel(lines,i,parent,make){
+ if(!/┌─+┐\s*┌─+┐/.test(text(lines[i])))return false;
+ const group=lines.slice(i,i+10);
+ if(group.length!==10||!/└─+┘\s*└─+┘/.test(text(group[9]))||
+    !/对\s*／/.test(text(group[4]))||group.some(l=>l.parts.some(p=>live(p)||p.children||p.sprite||p.box)))return false;
+ const rows=group.slice(1,-1).map(l=>l.parts.map(p=>p.face?'':p.text||'').join('').split('｜'));
+ if(rows.some(r=>r.length!==5))return false;
+ const panel=make('section','fight-pair');
+ for(const col of [1,3]){
+   const data=rows.map(r=>tidy(r[col]).replace(/\(\s*\)$/,'').trim());
+   const power=data.pop().replace(/[【】\s]/g,'').replace('／','/');
+   const card=make('div','fight-card');
+   card.append(make('small','',col===1?'攻击方':'攻击目标'),make('strong','',data.shift()),
+     make('b','',power.replace(/^([^/]+)\/(.+)$/,'攻 $1 · 守 $2')));
+   const info=data.filter(Boolean).map((s,k)=>!k&&/^\d+$/.test(s)?'★'+s:s).join(' · ');
+   if(info)card.append(make('span','',info));
+   panel.append(card);
+   if(col===1)panel.append(make('span','fight-arrow','→'));
+ }
+ parent.append(panel);return true;
 }
