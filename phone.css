@@ -183,3 +183,178 @@
 
 .roster-row.with-arrow{grid-template-columns:repeat(2,minmax(0,1fr)) 44px}
 .roster-row.with-arrow button:last-child{text-align:center;padding:0}
+
+.choice-tools{position:sticky;top:0;z-index:4;padding:5px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.choice-search{display:block;width:100%;font-size:16px;min-height:44px;background:#122630}
+.choice-tools .row.options{display:flex;flex-wrap:wrap;gap:5px}
+.choice-tools .row.options button{flex:1 1 0;min-width:60px;padding:6px 3px;font-size:13px}
+.choice-tools .shortcut{display:none}
+.pick-list,.setting-list{display:grid;gap:5px;margin:7px 0}
+.pick-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
+.setting-list button,.pick-list button{line-height:1.35;text-align:left}
+.setting-list button{display:flex;gap:6px;justify-content:space-between;align-items:center}
+.setting-list small{color:#9de1cd;text-align:right}
+.choice-page [hidden]{display:none!important}
+.choice-page summary{font-size:15px;color:#ace1d0}
+.room-heading .profile-name{min-height:44px;min-width:44px}
+@media(max-height:410px){.choice-tools{position:static}}
+
+.map-pick {
+  box-sizing: border-box;
+  margin-top: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.08);
+  color: inherit;
+}
+.map-pick-sum {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  line-height: 28px;
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.map-pick-sum:focus-visible,
+.map-pick-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.map-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+.map-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.12);
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  touch-action: manipulation;
+}
+.map-pick-btn:hover:not(:disabled) {
+  background: rgba(128, 128, 128, 0.22);
+}
+.map-pick-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.map-pick-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.map-pick-code {
+  font-weight: 700;
+  opacity: 0.85;
+}
+.map-pick-label {
+  word-break: break-word;
+}
+@media (min-width: 660px) {
+  .map-pick {
+    grid-column: 2;
+    align-self: start;
+    margin-top: 0;
+  }
+}
+
+.choice-keyword{display:flex;gap:5px;align-items:center;margin:6px 0;font-size:13px}
+.choice-keyword button:first-of-type{flex:1}
+.choice-keyword button:last-child{min-width:44px}
+.phone-page .map-pick-btn{min-width:44px}
+
+.choice-tools:has(.row+.row){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:6px}
+.choice-tools .choice-search{grid-column:1/-1}
+.choice-tools .row.options{margin:2px 0!important}
+.choice-tools .row.options button{min-width:44px}
+
+.sheet .row.options button.option.prompt-card-art {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet .row.options button.option.prompt-card-art .illustration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 105px !important;
+  height: 150px !important;
+  max-width: 100% !important;
+  max-height: 150px !important;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.sheet .row.options button.option.prompt-card-art .illustration canvas.art,
+.sheet .row.options button.option.prompt-card-art .illustration img.art {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 150px !important;
+  object-fit: contain;
+}
+.sheet .row.options.prompt-sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--paper, #14222b);
+  border-top: 1px solid var(--line, #35505e);
+}
+.sheet .row.options.prompt-sticky-actions button.option {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+@media (orientation: landscape) and (max-height: 500px), (max-height: 460px) {
+  .sheet .row.options button.option.prompt-card-art .illustration,
+  .sheet .row.options button.option.prompt-card-art .illustration canvas.art,
+  .sheet .row.options button.option.prompt-card-art .illustration img.art {
+    max-height: 120px !important;
+    max-height: min(150px, 34dvh) !important;
+  }
+  .sheet .row.options.prompt-sticky-actions {
+    gap: 4px;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+  }
+  .sheet .row.options.prompt-sticky-actions button.option {
+    min-height: 44px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+}
+
+.sheet .prompt-sticky-actions button.option{flex:1 1 0;min-width:0}
+.sheet .row.options.prompt-sticky-actions button.option{padding:5px 3px;font-size:13px}
+.sheet .prompt-sticky-actions .shortcut{display:none}

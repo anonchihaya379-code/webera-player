@@ -253,6 +253,7 @@ async function draw(scroll=true){
  const serial=++op;
  const screen=el('screen');
  const previousProfile=screen.querySelector('.profile')?.dataset.profile;
+ const oldChoices=screen.querySelector('.choice-page');
  const previousTop=screen.scrollTop;
  const holder=document.createElement('div');
  await render(holder,grid?f:localize(f),game,send,{grid,expanded,fonts});
@@ -262,12 +263,26 @@ async function draw(scroll=true){
  const mobile=screen.querySelector('.phone-page');
  el('running').classList.toggle('playing-table',!!board);
  screen.dataset.mode=f.mode;screen.dataset.revision=f.revision;
+ const repeat=oldChoices&&mobile?.dataset.choices===oldChoices.dataset.choices;
+ if(repeat){
+   const groups=oldChoices.querySelectorAll('details');
+   mobile.querySelectorAll('details').forEach((d,i)=>{
+     if(groups[i]?.firstChild.textContent===d.firstChild.textContent)d.open=groups[i].open;
+   });
+   const query=oldChoices.querySelector('input').value;
+   if(query){
+     const input=mobile.querySelector('input');input.value=query;input.oninput();
+   }
+ }
  if(scroll){
-   screen.scrollTop=previousProfile&&mobile?.dataset.profile===previousProfile?previousTop:board||mobile?0:screen.scrollHeight;
+   screen.scrollTop=repeat||previousProfile&&mobile?.dataset.profile===previousProfile?previousTop:board||mobile?0:screen.scrollHeight;
    if(!grid)screen.scrollLeft=0;
    const options=screen.querySelectorAll('button.option');
    const prompt=screen.querySelector('.table-pending .field-menu>.row.options');
-   if(prompt){
+   const card=screen.querySelector('.prompt-card-art');
+   if(card){
+    screen.scrollTop+=card.getBoundingClientRect().top-screen.getBoundingClientRect().top-44;
+   }else if(prompt){
     const offset=prompt.getBoundingClientRect().top-screen.getBoundingClientRect().top;
     if(offset<60)screen.scrollTop+=offset-60;
    }else if(!board&&!mobile&&!grid&&!expanded&&options.length>=6){

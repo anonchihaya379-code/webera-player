@@ -334,5 +334,42 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
  }
  stop();
  await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
+ if(!grid&&!expanded&&frame.mode!=='PrimitiveMouseKey')compactPrompt(views);
  container.replaceChildren(views);
+}
+
+function compactPrompt(root) {
+  if (!root || !root.classList || !root.classList.contains('sheet')) return;
+  if (root.matches('.table-active') || root.querySelector('.table-active')) return;
+  const text = root.textContent || '';
+  const isCardDetail = text.includes('卡片詳細画面') || text.includes('卡片详情');
+  const isEffectConfirm = /确认.{0,6}诱发效果/.test(text) || text.includes('待机效果确认');
+  if (!isCardDetail && !isEffectConfirm) return;
+  if (isCardDetail) {
+    const artButtons = Array.from(root.querySelectorAll('.row.options button.option')).filter(btn => {
+      const ill = btn.querySelector('.illustration');
+      return !!ill && !btn.querySelector('[data-face]');
+    });
+    if (artButtons.length === 1) {
+      artButtons[0].classList.add('prompt-card-art');
+    }
+  }
+  const rows = root.querySelectorAll('.row.options');
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    const hasAction = Array.from(row.querySelectorAll('button')).some(btn => {
+      const label = btn.textContent || '';
+      return label.includes('返回') || label.includes('确定发动');
+    });
+    if (hasAction) {
+      const choices=row.previousElementSibling;
+      if(isCardDetail&&choices?.matches('.row.options')&&!choices.querySelector('.illustration')&&
+         choices.querySelectorAll('button').length<=2&&row.querySelectorAll('button').length===1){
+        row.prepend(...choices.childNodes);
+        choices.remove();
+      }
+      row.classList.add('prompt-sticky-actions');
+      break;
+    }
+  }
 }
