@@ -300,6 +300,12 @@ async function draw(scroll=true){
  }
 
  el('talkOpen').hidden=f.state!=='WaitInput'||f.time>=0||f.mode==='PrimitiveMouseKey';
+ const companion=screen.querySelector('.target-info button[data-input="803"]');
+ if(companion&&!el('talkOpen').hidden){
+   const chat=document.createElement('button');
+   chat.type='button';chat.className='room-chat';chat.textContent='与'+companion.textContent+'对话';
+   companion.parentElement.append(chat);
+ }
  const numeric=['IntButton','IntValue'].includes(f.mode);
  const field=['IntValue','StrValue','AnyValue'].includes(f.mode);
  el('answer').hidden=!field;
@@ -474,11 +480,15 @@ async function openChat(){
  if(!game||request||busy||!frame||frame.time>=0||frame.mode==='PrimitiveMouseKey')return;
  el('talkNext').hidden=true;
  el('talkSuggest').checked=false;
+ el('shareScene').checked=false;
+ const scene=[...el('screen').querySelectorAll('.room-meta span')].map(n=>n.textContent.trim()).filter(Boolean).slice(0,5).join(' · ');
+ el('scenePreview').textContent=scene;
+ el('sceneHint').hidden=!scene;
  el('talkHint').hidden=!el('screen').querySelector('.interact-available');
  const turn=++opening;
  const config=await db.preference(['chat-settings',game.id])||{};
  if(turn!==opening)return;
- const found=[...el('screen').querySelectorAll('.roster-row strong,.profile .room-summary strong')].map(n=>n.textContent.trim()).filter(Boolean);
+ const found=[...el('screen').querySelectorAll('.target-info button[data-input="803"],.roster-row strong,.profile .room-summary strong')].map(n=>n.textContent.trim()).filter(Boolean);
  el('talkNames').replaceChildren(...[...new Set([...found,...(config.names||[])])].map(n=>new Option(n,n)));
  if(!el('talkUrl').value){el('talkUrl').value=config.url||'';el('talkModel').value=config.model||''}
  const name=found.length===1?found[0]:activeName||config.last||'';
@@ -488,6 +498,9 @@ async function openChat(){
  notifyChat('独立对话，不改变游戏数值。只在你点击发送并确认后联网。');
  talk.showModal();log.scrollTop=log.scrollHeight;
 }
+el('screen').addEventListener('click',e=>{
+ if(e.target.closest('.room-chat'))el('talkOpen').click();
+});
 el('talkOpen').onclick=()=>openChat().catch(()=>problem('无法读取本机对话资料。'));
 el('talkClose').onclick=()=>talk.close();
 talk.onclose=()=>request?.abort();
@@ -537,9 +550,10 @@ el('talkForm').onsubmit=async e=>{
  if(!url||!model){prefs.open=true;notifyChat('请填写模型和完整 HTTPS 地址，不要在网址中放密钥或参数。');return}
  const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
  const names=actions.map(b=>b.querySelector('.interact-name').textContent);
- const approval=url+(names.length?'|actions':'|chat');
+ const scene=el('shareScene').checked?el('scenePreview').textContent:'';
+ const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'');
  if(consent!==approval){
-   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
+   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
    consent=approval;
  }
  el('talkNext').hidden=true;
@@ -555,6 +569,7 @@ el('talkForm').onsubmit=async e=>{
    if(key)headers.Authorization='Bearer '+key;
    const user={role:'user',content:text};
    const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
+   if(scene)system.content+='\n当前游戏场景（仅供参考）：'+JSON.stringify(scene);
    if(names.length)system.content+='\n可用互动：'+JSON.stringify(names)+'。可在回复末尾另起一行用【建议：互动名称】推荐一项，名称必须完全一致。没有合适选项时省略。';
    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers,
      body:JSON.stringify({model,messages:[system,...historyRows.slice(-12),user],stream:false})});

@@ -504,3 +504,7 @@
 .contacts .contact-person button:has(.illustration){width:70px;flex:none}
 .contacts .contact-person .illustration{height:44px!important}
 .contacts .contact-person button:not(:has(.illustration)){flex:1;min-width:0}
+
+.target-info .room-chat{grid-column:1/-1;min-height:44px;color:#98e3d2;background:#143c42;border:1px solid #376a6a;border-radius:10px;font:14px system-ui;overflow-wrap:anywhere}
+#sceneHint{font:12px/1.45 system-ui;color:#bce1db}
+#scenePreview{color:#ffdb99}
