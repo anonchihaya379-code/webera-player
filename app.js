@@ -59,7 +59,8 @@ attempt(async()=>{
   }
  });
  if('serviceWorker' in navigator){
-  await navigator.serviceWorker.register('./sw.js');
+  const sw=navigator.serviceWorker;
+  if(!(await sw.getRegistration('./'))?.active)await sw.register('./sw.js',{updateViaCache:'none'});
   await navigator.serviceWorker.ready;
   el('status').textContent='示例可离线运行';
  }
