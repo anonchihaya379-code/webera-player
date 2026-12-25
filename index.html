@@ -42,13 +42,13 @@
 <form id="controls" hidden><button id="advance" type="button" hidden>跳到选项</button><input id="answer" aria-label="输入内容" autocomplete="off"><button id="submit" class="primary" type="submit">确定</button></form>
 <div class="stats" id="stats"></div>
 </section>
-<p id="progress" role="status"></p><pre id="error" role="alert"></pre>
+<div id="activity"><p id="progress" role="status"></p><button id="stopInstall" hidden>本卷结束后暂停</button></div><pre id="error" role="alert"></pre>
 <section id="rescue" hidden>
 <strong>存档尚未写入本机</strong><p>请先导出下面的文件。保留这个窗口，腾出空间后重试。</p>
 <div id="pending"></div><button id="retry" class="primary">重试保存</button>
 </section>
 <details id="media" hidden><summary id="mediaSummary">图片分卷</summary>
-<p>展开类别查看文件名和已装数量。缺少的图片可以之后再补，导入时会核对内容。</p>
+<p>可通过“导入游戏或图片分卷”选择整组 ZIP 或单卷 .eraimg。已装齐的分卷会在再次导入整组时跳过。缺少的图片可以之后再补，导入时会核对内容。</p>
 <div id="mediaGroups"></div>
 <details id="sources"><summary>按需联网　<span id="network"></span></summary>
 <p>可选。填入你信任的图片分卷目录，支持不同类别分开存。游戏只在本机缺图时请求对应文件的一小段，校验后存到本机。</p>
@@ -64,13 +64,13 @@
 <details id="help"><summary>在 iPhone 上使用</summary>
 <ol>
 <li>用 Safari 打开本站，点分享，选择“添加到主屏幕”。</li>
-<li>从主屏幕图标进入，选择首装 ZIP 或自己的 .webera 文件。若有 .eraimg 图片分卷，随后导入。</li>
+<li>从主屏幕图标进入，选择首装 ZIP 或自己的 .webera 文件。若有图片整组 ZIP 或 .eraimg 分卷，随后导入。</li>
 <li>等右上角显示“离线就绪”，开启飞行模式后重新打开验证。无需保持电脑开机。</li>
 </ol>
 <p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.7.1　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.8　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
 <script type="module" src="player.js"></script>
 </body></html>

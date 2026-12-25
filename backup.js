@@ -24,7 +24,7 @@ if(typeof document==='undefined'){
     }
     const result=data.action==='unpack'?api.Open(new Uint8Array(data.content)).split('\n').map(path=>[path,api.Entry(path).slice().buffer]):data.entries;
     for(const [name,bytes] of result){
-       if(!name.startsWith('sav/'))continue;
+       if(!/^sav\/.*\.sav$/i.test(name))continue;
        const message=api.Validate(new Uint8Array(bytes));
        if(!/^(普通|全局)存档/.test(message))throw Error(name.split('/').pop()+' 的数据不完整或格式不兼容');
     }

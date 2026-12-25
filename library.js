@@ -20,7 +20,7 @@ const range=id=>IDBKeyRange.bound([id],[id,[]]);
 export const current=()=>get('meta','active');
 export const bytesFor=(meta,path)=>get('data',[meta.id,path]);
 export const safeName=n=>typeof n==='string'&&n.length<768&&!/[\x00-\x1f\\:]/.test(n)&&n.split('/').every(x=>x&&x!=='.'&&x!=='..');
-// The outer starter ZIP is deliberately STORE-only. Use Blob slices so the complete
+// The outer ZIP is deliberately STORE-only. Use Blob slices so the complete
 // catalog and embedded backup never have to be decompressed into a second buffer.
 const crcTable=Uint32Array.from({length:256},(_,x)=>{
  for(let i=0;i<8;i++)x=(x>>>1)^(x&1?0xedb88320:0);
@@ -34,16 +34,16 @@ async function crc32(blob){
  }
  return (~x)>>>0;
 }
-export async function starter(zip){
- const invalid=()=>{throw Error('请选择原始首装 ZIP，或解压后选择 .webera 游戏包。存档备份请在“存档与卡组”导入。')};
- if(zip.size<52||zip.size>256*1048576)invalid();
+export async function bundle(zip){
+ const invalid=()=>{throw Error('请选择原始首装或图片 ZIP，也可以先解压再选择 .webera 或 .eraimg 文件。存档备份请在“存档与卡组”导入。')};
+ if(zip.size<52||zip.size>2**31)invalid();
  const view=async(at,n)=>new DataView(await zip.slice(at,at+n).arrayBuffer());
  const tail=await view(zip.size-22,22);
  if(tail.getUint32(0,true)!==0x06054b50||tail.getUint32(4,true)||tail.getUint16(20,true))invalid();
  const count=tail.getUint16(10,true),directory=tail.getUint32(16,true);
- if(![1,2].includes(count)||tail.getUint16(8,true)!==count||directory+tail.getUint32(12,true)!==zip.size-22)invalid();
+ if(count<1||count>128||tail.getUint16(8,true)!==count||directory+tail.getUint32(12,true)!==zip.size-22)invalid();
  let next=0,entry=directory;
- const result={};
+ const result={images:[]},names=new Set();
  for(let i=0;i<count;i++){
    if(next+30>directory||entry+46>zip.size-22)invalid();
    const local=await view(next,30),central=await view(entry,46);
@@ -58,13 +58,22 @@ export async function starter(zip){
    const name=await readName(next+30);
    if(!safeName(name)||name.includes('/')||await readName(entry+46)!==name)invalid();
    const kind=/\.webera$/i.test(name)?'game':/\.zip$/i.test(name)?'backup':null;
-   if(!kind||result[kind])invalid();
+   if(names.has(name))invalid();
+   names.add(name);
    const blob=zip.slice(at,at+bytes);
-   if(await crc32(blob)!==local.getUint32(14,true))throw Error('首装包校验失败，请重新拷贝 ZIP。');
-   result[kind]=new File([blob],name);
+   // Keep large collections as file slices. install() validates every image
+   // against the active catalog before adding the first batch of each volume.
+   if(/^[a-z0-9-]+\.eraimg$/i.test(name)){
+     Object.defineProperty(blob,'name',{value:name});
+     result.images.push(blob);
+   }else{
+     if(!kind||result[kind]||bytes>256*1048576)invalid();
+     if(await crc32(blob)!==local.getUint32(14,true))throw Error('首装包校验失败，请重新拷贝 ZIP。');
+     result[kind]=new File([blob],name);
+   }
    next=at+bytes;entry+=46+n;
  }
- if(!result.game||next!==directory||entry!==zip.size-22)invalid();
+ if((result.images.length?result.images.length!==count:!result.game)||next!==directory||entry!==zip.size-22)invalid();
  return result;
 }
 export async function header(file){
@@ -103,7 +112,7 @@ export async function localNames(meta){
  const keys=await tx('data',false,s=>s.getAllKeys(range(meta.id)));
  return new Set(keys.map(k=>k[1]));
 }
-export async function install(file,progress){
+export async function install(file,progress,existing=null){
  const meta=await header(file),previous=await current();
  if(meta.kind==='images'&&previous?.id!==meta.id)throw Error('图片包与当前游戏版本不匹配，请先导入配套游戏包');
  const {files,offset,media,...summary}=meta;
@@ -115,6 +124,7 @@ export async function install(file,progress){
     const [key,,at,size,digest]=expected[i];
     return key!==name||at!==offset+start||n!==size||hash!==digest;
   }))throw Error('图片清单与主包不符');
+  if(existing&&expected.every(([k])=>existing.has(k))){progress?.(100);return previous}
  }
  if(meta.edition&&meta.kind==='game'&&(!Array.isArray(media)||!Array.isArray(meta.volumes)||
      media.some(([name,v,at,n,hash])=>!safeName(name)||!name.startsWith('resources/')||!meta.volumes[v]||
@@ -170,7 +180,7 @@ export async function saveBatch(meta,changes){
  if(!changes?.length)return;
  return tx('saves',true,s=>{
   for(const [path,bytes] of changes){
-   if(!safeName(path)||! /^(sav|Deck)\//i.test(path))throw Error('存档路径无效');
+   if(!safeName(path)||! /^(sav|Deck|PRESET|Decklist|Text)\//.test(path))throw Error('存档路径无效');
    const key=[meta.code,path,'live'];
    const old=s.get(key);
    old.onsuccess=()=>{
@@ -199,7 +209,7 @@ export async function importSaves(meta,files){
    const [key,bytes]=row;
    const name=key.split('/').pop();
    const sav=/^sav\/(global|save\d+)\.sav$/i.test(key);
-   if(!safeName(key)||!sav&&!/^Deck\/[^/]+\.txt$/i.test(key))throw Error('请选择 global.sav、save数字.sav、卡组 TXT 或存档备份 ZIP');
+   if(!safeName(key)||!sav&&!/^(Deck|PRESET|Decklist|Text|sav)\/[^/]+\.[tT][xX][tT]$/.test(key))throw Error('请选择 global.sav、save数字.sav、卡组 TXT 或存档备份 ZIP');
    const path=sav?key.toLowerCase():key;
    if(seen.has(path.toLowerCase()))throw Error('同一存档不能重复导入');
    if(sav){

@@ -39,10 +39,52 @@ async function paint(node,p,meta,alive){
  if(!ctx)throw Error('图片内存不足');
  ctx.scale(scale,scale);
  if(!p.layers?.length)throw Error('图片未导入');
- for(const l of p.layers){
+ await paintLayers(ctx,p.layers,meta,alive);
+}
+async function masked(ctx,l,meta,alive){
+ if(!l.content||!l.mask)throw Error('遮罩层数超限');
+ const [x,y,w,h]=l.dst,[sx,sy,sw,sh]=l.src;
+ const t=ctx.getTransform(),ox=t.e+t.a*x,oy=t.f+t.d*y;
+ if(w<=0||h<=0||sw<=0||sh<=0)return;
+ const left=Math.max(0,Math.round(ox)),top=Math.max(0,Math.round(oy));
+ const width=Math.min(ctx.canvas.width,Math.round(ox+t.a*w))-left;
+ const height=Math.min(ctx.canvas.height,Math.round(oy+t.d*h))-top;
+ if(width<=0||height<=0)return;
+ const temp=make('canvas');
+ temp.width=width;temp.height=height;
+ const g=temp.getContext('2d',{willReadFrequently:true});
+ if(!g)throw Error('遮罩绘图内存不足');
+ try{
+    const ax=t.a*w/sw,ay=t.d*h/sh;
+    const getPixels=async layers=>{
+       g.resetTransform();g.clearRect(0,0,width,height);
+       g.setTransform(ax,0,0,ay,ox-left-ax*sx,oy-top-ay*sy);
+       await paintLayers(g,layers,meta,alive);
+       if(!alive())return;
+       return g.getImageData(0,0,width,height).data;
+    };
+    const src=await getPixels(l.content);
+    if(!alive())return;
+    const mask=await getPixels(l.mask);
+    if(!alive())return;
+    // EEv52 uses the blue byte of BGRA mask pixels and 8-bit fixed point blending.
+    const result=ctx.getImageData(left,top,width,height),dst=result.data;
+    for(let i=0;i<src.length;i+=4){
+       const blue=mask[i+2];
+       if(!blue)continue;
+       const mix=Math.round((blue+1)*ctx.globalAlpha);
+       for(let k=i;k<i+4;k++)dst[k]=(src[k]*mix+dst[k]*(256-mix))>>8;
+    }
+    ctx.putImageData(result,left,top);
+ }finally{temp.width=1;temp.height=1}
+}
+async function paintLayers(ctx,layers,meta,alive){
+ for(const l of layers){
+   if(!alive())return;
    const [x,y,width,height]=l.dst;
    ctx.globalAlpha=Math.max(0,Math.min(1,l.alpha));
-   if(l.kind==='image'){
+   if(l.kind==='masked')await masked(ctx,l,meta,alive);
+   else if(l.kind==='image'){
      const img=await asset(meta,l.value);
      if(!alive())return;
      if(!img)throw Error('缺少图片包');

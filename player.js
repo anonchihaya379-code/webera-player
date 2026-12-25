@@ -21,16 +21,19 @@ function select(id,fn){
  });
 }
 async function library(){
+ const home=el('home');
+ home.dataset.loaded='false';
  game=await db.current();
- if(!game)return;
+ if(!game){home.dataset.loaded='true';return}
  el('title').textContent=game.game;
  const titleOnly=game.scope==='title';
  el('edition').textContent='EEv52  /  '+game.version;
  el('subtitle').textContent=({title:'标题测试包',core:'核心测试包',full:'完整脚本包'})[game.scope]+'　·　'+await db.assetCount(game)+' 张本机图片';
- el('play').hidden=false;el('saves').hidden=false;
+ el('saves').hidden=false;
  el('importText').textContent='导入游戏或图片分卷';el('loadLabel').classList.remove('primary');
  el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':'使用本机资源。导入配套图片分卷可补全缺少的图片。';
  await listSaves();await showMedia(game,status,run);
+ home.dataset.loaded='true';el('play').hidden=false;
 }
 function download(name,data){
  const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
@@ -68,48 +71,74 @@ async function listSaves(){
  el('backupAll').hidden=!paths.length;
  for(const path of new Set([...paths,...backup])){
   const row=document.createElement('div');row.className='saved';
-  const label=document.createElement('span');label.textContent=path.split('/').pop();row.append(label);
+  const label=document.createElement('span');const filename=path.split('/').pop();label.textContent=/^(sav|Deck)\//.test(path)?filename:path;row.append(label);
   for(const version of ['live','previous']){
     if(!(version==='live'?paths:backup).includes(path))continue;
     const b=document.createElement('button');
     b.textContent=version==='live'?'导出':'导出上版';
     b.onclick=run(async()=>{
       const data=await db.saveData(game,path,version);
-      download(label.textContent,data);
+      download(filename,data);
     });
     row.append(b);
   }
   list.append(row);
  }
 }
-select('pack',async files=>{
- const main=f=>/\.webera$/i.test(f.name),zip=f=>/\.zip$/i.test(f.name);
- files.sort((a,b)=>Number(!main(a)&&!zip(a))-Number(!main(b)&&!zip(b)));
- if(files.filter(f=>main(f)||zip(f)).length>1)throw Error('一次只能导入一个主包或首装 ZIP');
- let installedWithSaves=false;
+select('pack',async selected=>{
+ const main=f=>/\.webera$/i.test(f.name),files=[],grouped=new Set();
+ let saves,message='',stop=false,existing,awake;
+ const pauseButton=el('stopInstall');
+ pauseButton.onclick=()=>{
+   stop=true;pauseButton.disabled=true;pauseButton.textContent='正在完成当前分卷';
+ };
  try{
+  status('正在读取文件目录');
   await navigator.storage?.persist?.().catch(()=>false);
-  let saves;
-  if(zip(files[0])){
-    status('正在核对首装包');
-    const bundle=await db.starter(files[0]);
-    files[0]=bundle.game;saves=bundle.backup;
+  for(const f of selected){
+    if(!/\.zip$/i.test(f.name)){files.push(f);continue}
+    const bundle=await db.bundle(f);
+    if(bundle.game){files.push(bundle.game);saves=bundle.backup}
+    for(const volume of bundle.images){files.push(volume);grouped.add(volume)}
+  }
+  files.sort((a,b)=>Number(!main(a))-Number(!main(b)));
+  if(files.filter(main).length>1)throw Error('一次只能导入一个主包或首装 ZIP');
+  if(files.length>1){
+   pauseButton.hidden=false;
+   el('activity').classList.add('batch');
+   awake=await navigator.wakeLock?.request?.('screen').catch(()=>null);
   }
   for(const [i,f] of files.entries()){
+    if(stop){message='导入已暂停，已完成的分卷已保留。重新选择整组 ZIP 可接着装。';break}
     const update=n=>status('导入 '+(i+1)+' / '+files.length+'　'+f.name+'　'+n+'%');
     update(0);
-    await db.install(f,update);
+    if(grouped.has(f)&&!existing){
+      const active=await db.current();
+      if(!active)throw Error('请先导入游戏主包，再导入图片。');
+      existing=await db.localNames(active);
+    }
+    await db.install(f,update,grouped.has(f)?existing:null);
+    if(saves&&main(f)){
+      status('游戏已安装，正在检查附带的存档');
+      try{
+        const imported=await db.importSaves(await db.current(),[saves]);
+        message=imported?'首装完成，存档和卡组已导入。':'游戏已安装，保留了本机已有存档。';
+      }catch(err){
+        message='游戏已安装，附带存档未能导入。';
+        throw err;
+      }
+    }
   }
-  if(saves){
-    installedWithSaves=true;
-    status('游戏已安装，正在检查附带的存档');
-    const imported=await db.importSaves(await db.current(),[saves]);
-    status(imported?'首装完成，存档和卡组已导入。':'游戏已安装，保留了本机已有存档。');
-  }else status('导入完成，已存入本机。');
+  status(message||'导入完成，已存入本机。');
  }catch(err){
-   status(installedWithSaves?'游戏已安装，附带存档未能导入。':'');
+   status(message);
    throw err;
- }finally{await library()}
+ }finally{
+   pauseButton.hidden=true;pauseButton.disabled=false;pauseButton.textContent='本卷结束后暂停';
+   pauseButton.onclick=null;el('activity').classList.remove('batch');
+   await awake?.release().catch(()=>{});
+   await library();
+ }
 });
 select('importSave',async files=>{
  status('正在检查存档内容');
@@ -128,7 +157,7 @@ el('backupAll').onclick=run(async()=>{
    if(entries.reduce((n,row)=>n+row[1].byteLength,0)>128*1048576)throw Error('存档合计超过 128 MiB，请按存档位导出。');
    const data=await backup({action:'pack',entries});
    download('WebERA-'+game.code+'-'+new Date().toISOString().slice(0,10)+'.zip',data);
-   status('备份已生成，包含当前各存档和卡组。');
+   status('备份已生成，包含本机存档、卡组和预设等文本。');
  }catch(e){status('');throw e}
  finally{busy=el('backupAll').disabled=el('play').disabled=false}
 });
@@ -163,7 +192,7 @@ function schedule(){
  timer=setTimeout(()=>send('',null,true),Math.max(20,frame.time));
 }
 document.addEventListener('visibilitychange',schedule);
-function send(input,e,timed=false){
+function send(input,e,timed=false,key=0){
  if(busy||uncommitted||!worker||!frame||frame.state!=='WaitInput')return;
  let x=0,y=0;
  if(e){
@@ -173,8 +202,21 @@ function send(input,e,timed=false){
   y=Math.round(e.clientY-r.top);
  }
  pause();busy=true;working();
- worker.postMessage({revision:frame.revision,input,timer:timed,x,y,button:e?1048576:0});
+ worker.postMessage({revision:frame.revision,input,timer:timed,x,y,button:key?-key:e?(e.button===2?2097152:1048576):0});
 }
+el('screen').addEventListener('click',e=>{
+ if(frame?.mode==='PrimitiveMouseKey'&&!e.target.closest('.option'))send('',e);
+});
+el('screen').addEventListener('contextmenu',e=>{
+ if(frame?.mode!=='PrimitiveMouseKey')return;
+ e.preventDefault();
+ send(e.target.closest('.option')?.dataset.input??'',e);
+});
+document.addEventListener('keydown',e=>{
+ if(frame?.mode!=='PrimitiveMouseKey'||e.metaKey||e.altKey||e.ctrlKey||e.isComposing||!e.keyCode||
+   e.target.closest?.('button,input,a'))return;
+ e.preventDefault();send('',null,false,e.keyCode);
+});
 async function draw(scroll=true){
  if(!frame)return;
  const f=frame;
@@ -202,7 +244,7 @@ async function draw(scroll=true){
  el('controls').hidden=f.state!=='WaitInput'||f.mode==='Void'||f.mode.endsWith('Button')||f.mode==='PrimitiveMouseKey';
  el('advance').hidden=f.time>=0||!['AnyKey','EnterKey'].includes(f.mode);
  el('submit').textContent=field?'确认':'继续 →';
- el('stats').textContent=f.chars+' 个角色　·　托管内存 '+f.memory+' MiB　·　'+(f.mode==='Error'?'脚本中止':f.mode==='Quit'?'已结束':f.time>=0?'等待计时':field?'等待输入':f.mode.endsWith('Button')?'点击选项':'点击继续');
+ el('stats').textContent=f.chars+' 个角色　·　托管内存 '+f.memory+' MiB　·　'+(f.mode==='Error'?'脚本中止':f.mode==='Quit'?'已结束':f.mode==='PrimitiveMouseKey'?(f.time>=0?'等待计时 · 可轻触画面':'轻触画面或按键'):f.time>=0?'等待计时':field?'等待输入':f.mode.endsWith('Button')?'点击选项':'点击继续');
  if(f.state==='Error')problem('脚本执行中止。上方保留了引擎的最后输出。');
 }
 el('advance').onclick=()=>{
@@ -214,7 +256,7 @@ el('controls').onsubmit=e=>{e.preventDefault();send(el('answer').hidden?'':el('a
 el('layout').onclick=run(async()=>{grid=!grid;el('layout').textContent=grid?'手机排版':'原排版';await draw()});
 el('history').onclick=run(async()=>{expanded=!expanded;el('history').textContent=expanded?'收起':'历史';await draw()});
 el('play').onclick=run(async()=>{
- if(!game||worker||busy)return;
+ if(!game||worker||busy||el('home').dataset.loaded!=='true')return;
  busy=true;status('正在打开本机游戏包');
  document.body.classList.add('active');
  el('home').hidden=el('media').hidden=el('saves').hidden=el('help').hidden=true;el('running').hidden=false;
@@ -258,7 +300,7 @@ el('back').onclick=run(async()=>{
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
  op++;pause();clearWorking();releaseArt();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
- el('home').hidden=el('help').hidden=false;el('running').hidden=true;
+ el('play').hidden=true;el('home').hidden=el('help').hidden=false;el('running').hidden=true;
  el('screen').replaceChildren();el('stats').textContent='';el('controls').hidden=true;status('');
  await library();
 });
