@@ -31,11 +31,11 @@
 .gauges,.room-actions,.save-actions,.save-filled,.save-empty,.page-entries,.catalog-grid,.catalog-filters,.catalog-actions,.catalog-arrows,.catalog-tools,.catalog-tabs{
  display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))
 }
-.gauges{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 3px;gap:8px 16px}
-.gauge{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px;font-size:12px;color:var(--dim)}
+
+.gauge{display:grid;align-items:center;gap:3px;font:13px/1.3 system-ui,sans-serif;color:var(--dim)}
 .gauge b{color:#e4eff2;font-weight:500}
-.gauge>span{text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
-.gauge-track{grid-column:1/-1;overflow:hidden;background:#0c1b23;border-radius:4px;height:4px}
+.gauge>span{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+.gauge-track{grid-column:1/-1;overflow:hidden;background:#0c1b23;border-radius:4px;height:5px}
 .gauge-track div{height:100%;border-radius:4px;background:#88cfbc}
 .gauge:nth-child(2) .gauge-track div{background:#ebbd79}
 .gauge:nth-child(3) .gauge-track div{background:#83bfe6}
@@ -100,7 +100,7 @@
  .phone-page .room-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
  .room-actions button,.catalog-item span{font-size:13px;padding-left:3px;padding-right:3px}
  .phone-page .catalog-tabs button{font-size:12px}
- .gauges{column-gap:9px}
+
  .gauge>span{font-size:11px}
 }
 @media(min-width:660px){
@@ -108,7 +108,7 @@
  .catalog-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
  .page-entries,.catalog-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
  .save-empty{grid-template-columns:repeat(10,minmax(0,1fr))}
- .gauges{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+
  .map-page{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;align-content:start}
  .location-map{width:100%;grid-row:1/30}
  .map-page>.row,.map-page>hr{grid-column:2}
@@ -166,3 +166,20 @@
 .color-ramp>.illustration .art{border-radius:4px}
 .row.options.color-ramp button{min-width:0;padding:4px 1px;font-size:14px;font-variant-numeric:tabular-nums}
 @media(max-width:355px){.row.options.color-ramp button{font-size:12px}}
+
+/* Each number stays intact. An unusually long counter moves as one unit. */
+.gauges{display:flex;flex-wrap:wrap;gap:7px 9px;margin:7px 0}
+.gauge{flex:1 0 max-content}
+.gauge b,.gauge>span{justify-self:start}
+@media(min-width:650px){
+ .gauge{grid-template-columns:1fr auto;gap:3px 8px}
+}
+.meter-note{font:13px/1.5 system-ui,sans-serif;color:var(--dim);text-align:right}
+.roster-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+.roster-row button{min-width:0;min-height:50px;padding:7px 9px;border-radius:10px;text-align:left;white-space:normal;overflow-wrap:anywhere;font:14px/1.35 system-ui,sans-serif}
+.roster-row small{display:block;color:#b5ccd6;font-size:12px;margin-top:3px}
+.page-entries button{line-height:1.35;padding:7px}
+.page-entries b{font-size:13px}
+
+.roster-row.with-arrow{grid-template-columns:repeat(2,minmax(0,1fr)) 44px}
+.roster-row.with-arrow button:last-child{text-align:center;padding:0}

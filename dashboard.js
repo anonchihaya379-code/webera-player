@@ -8,7 +8,7 @@ function gauges(ctx,lines){
  const matches=lines.map(joined).join('').matchAll(/【\s*([^】]+?)\s*】[^\d【(]*\(\s*(\d+)\s*\/\s*(\d+)\s*\)/g);
  for(const [,name,value,max] of matches){
    const cell=make('div','gauge');
-   cell.append(make('b','',plain(name)),make('span','',value+' / '+max));
+   cell.append(make('b','',plain(name)),make('span','',value+'/'+max));
    const rail=make('div','gauge-track'),bar=make('div');
    bar.style.width=Math.min(100,Number(value)*100/Math.max(1,Number(max)))+'%';
    rail.append(bar);cell.append(rail);box.append(cell);
@@ -188,4 +188,53 @@ export function profile(parent,lines,ctx){
  }
  for(const details of page.querySelectorAll('details'))if(details.childElementCount<2)details.remove();
  parent.append(page);return true;
+}
+
+// A waiting screen may have no active controls. Join only complete, passive
+// meter groups, including counters split by the script's desktop line width.
+export function compactStatus(lines,start,parent,ctx){
+ const passive=l=>l&&!l.parts.some(p=>live(p)||p.sprite||p.face||p.children||p.box||p.hint);
+ const first=lines[start];
+ if(!passive(first)||!/^\s*[┃│\s]*【[^】]+】\s*▅/.test(joined(first)))return 0;
+ const block=[];
+ let text='';
+ for(let i=start;i<lines.length&&passive(lines[i]);i++){
+   const t=joined(lines[i]);
+   if(!/^\s*(?:[┃│\s]*【[^】]+】\s*▅|[▅\d/(])/.test(t))break;
+   if(i>start&&text.trim().endsWith(')')&&!t.includes('▅'))break;
+   block.push(lines[i]);text+=t;
+ }
+ const rest=text.replace(/【[^】]+】[▅\s]+\(\s*\d+\s*\/\s*\d+\s*\)/g,'')
+   .replace(/【[^】]+】\s*\(\s*[^()/]+\)/g,'');
+ if(/[^┃│\s]/.test(rest))return 0;
+ const bars=gauges(ctx,block);
+ if(!bars.childElementCount)return 0;
+ const extra=extraValue(block);
+ if(extra)parent.append(ctx.make('div','meter-note',extra));
+ parent.append(bars);
+ return block.length;
+}
+
+export function rosterRow(line,parent,ctx){
+ if(!joined(line).includes('┃')||line.parts.some(p=>p.sprite||p.face||p.children||p.box))return false;
+ const parts=tokens(line);
+ if(parts.some(p=>!live(p)&&/[^┃－\s]/.test(p.text)))return false;
+ const entries=parts.filter(live);
+ const arrow=entries.length===3&&/^[△▽]$/.test(plain(entries[2].text))?entries.pop():null;
+ if(!entries.length||entries.length>2)return false;
+ const labels=entries.map(p=>plain(p.text).match(/^\[\s*(\d+)\s*\]\s*(.+?)\s*(❤.*)$/));
+ if(!labels.every(Boolean))return false;
+ const list=ctx.make('div','roster-row');
+ entries.forEach((p,i)=>{
+   const [,id,name,detail]=labels[i];
+   const button=action(ctx,p,'');
+   button.append(ctx.make('strong','',name),ctx.make('small','',id+' · '+detail.replace(/\s*:\s*/, ' ')));
+   list.append(button);
+ });
+ if(arrow){
+   list.classList.add('with-arrow');
+   list.append(action(ctx,arrow));
+ }
+ parent.append(list);
+ return true;
 }

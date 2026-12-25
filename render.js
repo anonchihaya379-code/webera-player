@@ -1,3 +1,4 @@
+import {compactStatus,rosterRow} from './dashboard.js';
 import {phonePage} from './phone.js';
 import {renderBoard} from './board.js';
 import {imageBytes,usesNetwork} from './media.js';
@@ -323,7 +324,13 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
  const rows=currentRows(frame.lines,expanded);
  const ctx={make,send,tasks,fonts,row};
  if(grid||expanded||frame.mode==='PrimitiveMouseKey'||(!renderBoard(views,frame.lines,rows,ctx)&&!phonePage(views,rows,ctx))){
-   for(const line of rows)row(line,views);
+   const adapt=!grid&&frame.mode!=='PrimitiveMouseKey';
+   for(let i=0;i<rows.length;i++){
+     const count=adapt&&compactStatus(rows,i,views,ctx);
+     if(count){i+=count-1;empty=0;continue}
+     if(adapt&&rosterRow(rows[i],views,ctx)){empty=0;continue}
+     row(rows[i],views);
+   }
  }
  stop();
  await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
