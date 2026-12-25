@@ -12,6 +12,7 @@ let loaded,paths,sources={},token=0;
 const pending=new Map();
 const controllers=new Set();
 const failed=new Map();
+export const usesNetwork=()=>Object.values(sources).some(Boolean);
 function normalize(raw){
  if(!raw?.trim())return '';
  const u=new URL(raw.trim());

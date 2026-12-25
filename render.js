@@ -1,4 +1,4 @@
-import {imageBytes} from './media.js';
+import {imageBytes,usesNetwork} from './media.js';
 const make=(tag,cls,text)=>{
  const node=document.createElement(tag);
  if(cls)node.className=cls;
@@ -23,11 +23,11 @@ async function asset(meta,key){
  recent.set(id,task);
  if(recent.size>6)recent.delete(recent.keys().next().value);
  let img;
- try{img=await task}catch(e){recent.delete(id);throw e}
- if(!img||img.width*img.height>2500000)recent.delete(id);
+ try{img=await task}catch(e){if(recent.get(id)===task)recent.delete(id);throw e}
+ if((!img||img.width*img.height>2500000)&&recent.get(id)===task)recent.delete(id);
  return img;
 }
-async function paint(node,p,meta){
+async function paint(node,p,meta,alive){
  const rect=p.rect||[0,0,p.w,1],w=Math.max(1,Math.abs(rect[2])),h=Math.max(1,Math.abs(rect[3]));
  const canvas=make('canvas','art');
  const scale=Math.min(2,1400/w,1400/h);
@@ -44,6 +44,7 @@ async function paint(node,p,meta){
    ctx.globalAlpha=Math.max(0,Math.min(1,l.alpha));
    if(l.kind==='image'){
      const img=await asset(meta,l.value);
+     if(!alive())return;
      if(!img)throw Error('缺少图片包');
      ctx.drawImage(img,...l.src,...l.dst);
    }else if(l.kind==='text'){
@@ -56,6 +57,69 @@ async function paint(node,p,meta){
      if(l.kind==='rect')ctx.strokeRect(...l.dst);
      if(l.kind==='fill')ctx.fillRect(...l.dst);
    }
+ }
+}
+// Release old backing stores on iOS instead of waiting for garbage collection.
+let stop=()=>{};
+export function releaseArt(){stop();recent.clear()}
+function free(node){
+ for(const c of node.querySelectorAll('canvas')){c.width=1;c.height=1}
+ node.replaceChildren();
+}
+function paintQueue(tasks,meta,defer){
+ let disposed=false,observer,working=0;
+ const queue=new Set(),lookup=new Map();
+ stop=()=>{
+    disposed=true;observer?.disconnect();queue.clear();
+    for(const {node} of tasks)free(node);
+ };
+ async function draw(job){
+    const alive=()=>!disposed&&job.visible;
+    try{await paint(job.node,job.part,meta,alive)}
+    catch(err){
+       if(!alive())return;
+       free(job.node);
+       job.node.append(make('small','missing',err.message+' · '+job.part.sprite));
+    }
+ }
+ if(!defer||!('IntersectionObserver' in window)){
+    let i=0;
+    async function pump(){
+       while(!disposed&&i<tasks.length){const job=tasks[i++];job.visible=true;await draw(job)}
+    }
+    return Promise.all([pump(),pump(),pump()]);
+ }
+ function pump(){
+    while(!disposed&&working<3&&queue.size){
+       const job=queue.values().next().value;
+       queue.delete(job);
+       working++;job.busy=true;
+       draw(job).finally(()=>{
+          if(!job.visible||disposed)free(job.node);
+          working--;job.busy=false;pump();
+       });
+    }
+ }
+ observer=new IntersectionObserver(entries=>{
+    for(const e of entries){
+       const job=lookup.get(e.target);
+       job.visible=e.isIntersecting;
+       if(e.isIntersecting){
+          if(!job.busy&&!job.node.firstChild)queue.add(job);
+       }else{
+          queue.delete(job);
+          if(!job.busy)free(job.node);
+       }
+    }
+    pump();
+ },{root:document.getElementById('screen'),rootMargin:'100px'});
+ for(const job of tasks){
+    const [,,w,h]=job.part.rect||[0,0,job.part.w,1];
+    job.node.style.width=Math.max(1,Math.abs(w))+'px';
+    job.node.style.aspectRatio=Math.max(1,Math.abs(w))+' / '+Math.max(1,Math.abs(h));
+    job.node.classList.add('reserved');
+    lookup.set(job.node,job);
+    observer.observe(job.node);
  }
 }
 function legible(hex){
@@ -146,7 +210,7 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     }
     if(part.sprite){
       span.className='illustration';
-      tasks.push(paint(span,part,meta).catch(err=>{span.replaceChildren(make('small','missing',err.message+' · '+part.sprite))}));
+      tasks.push({node:span,part});
     }else if(part.box){
       span.className='swatch';span.style.backgroundColor=part.color;
       span.style.width=Math.abs(part.box[2])+'px';span.style.height=Math.abs(part.box[3])+'px';
@@ -165,7 +229,8 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
   parent.append(el);
  }
  for(const line of currentRows(frame.lines,expanded))row(line,views);
- await Promise.all(tasks);
+ stop();
+ await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
  container.replaceChildren(views);
 }
 

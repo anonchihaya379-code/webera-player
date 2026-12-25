@@ -20,6 +20,53 @@ const range=id=>IDBKeyRange.bound([id],[id,[]]);
 export const current=()=>get('meta','active');
 export const bytesFor=(meta,path)=>get('data',[meta.id,path]);
 export const safeName=n=>typeof n==='string'&&n.length<768&&!/[\x00-\x1f\\:]/.test(n)&&n.split('/').every(x=>x&&x!=='.'&&x!=='..');
+// The outer starter ZIP is deliberately STORE-only. Use Blob slices so the complete
+// catalog and embedded backup never have to be decompressed into a second buffer.
+const crcTable=Uint32Array.from({length:256},(_,x)=>{
+ for(let i=0;i<8;i++)x=(x>>>1)^(x&1?0xedb88320:0);
+ return x;
+});
+async function crc32(blob){
+ let x=0xffffffff;
+ for(let at=0;at<blob.size;at+=2**21){
+   const data=new Uint8Array(await blob.slice(at,at+2**21).arrayBuffer());
+   for(let i=0;i<data.length;i++)x=crcTable[(x^data[i])&255]^(x>>>8);
+ }
+ return (~x)>>>0;
+}
+export async function starter(zip){
+ const invalid=()=>{throw Error('请选择原始首装 ZIP，或解压后选择 .webera 游戏包。存档备份请在“存档与卡组”导入。')};
+ if(zip.size<52||zip.size>256*1048576)invalid();
+ const view=async(at,n)=>new DataView(await zip.slice(at,at+n).arrayBuffer());
+ const tail=await view(zip.size-22,22);
+ if(tail.getUint32(0,true)!==0x06054b50||tail.getUint32(4,true)||tail.getUint16(20,true))invalid();
+ const count=tail.getUint16(10,true),directory=tail.getUint32(16,true);
+ if(![1,2].includes(count)||tail.getUint16(8,true)!==count||directory+tail.getUint32(12,true)!==zip.size-22)invalid();
+ let next=0,entry=directory;
+ const result={};
+ for(let i=0;i<count;i++){
+   if(next+30>directory||entry+46>zip.size-22)invalid();
+   const local=await view(next,30),central=await view(entry,46);
+   const n=local.getUint16(26,true),at=next+30+n,bytes=local.getUint32(18,true);
+   if(!n||n>255||!bytes||at+bytes>directory||local.getUint32(0,true)!==0x04034b50||
+      (local.getUint16(6,true)&~0x0800)!==0||local.getUint16(8,true)||local.getUint16(28,true)||
+      local.getUint32(22,true)!==bytes||central.getUint32(0,true)!==0x02014b50||
+      central.getUint32(42,true)!==next||central.getUint16(28,true)!==n||
+      central.getUint32(30,true)||central.getUint16(34,true))invalid();
+   for(let j=4;j<28;j++)if(local.getUint8(j)!==central.getUint8(j+2))invalid();
+   const readName=async start=>new TextDecoder('utf-8',{fatal:true}).decode(await zip.slice(start,start+n).arrayBuffer());
+   const name=await readName(next+30);
+   if(!safeName(name)||name.includes('/')||await readName(entry+46)!==name)invalid();
+   const kind=/\.webera$/i.test(name)?'game':/\.zip$/i.test(name)?'backup':null;
+   if(!kind||result[kind])invalid();
+   const blob=zip.slice(at,at+bytes);
+   if(await crc32(blob)!==local.getUint32(14,true))throw Error('首装包校验失败，请重新拷贝 ZIP。');
+   result[kind]=new File([blob],name);
+   next=at+bytes;entry+=46+n;
+ }
+ if(!result.game||next!==directory||entry!==zip.size-22)invalid();
+ return result;
+}
 export async function header(file){
  const prefix=await file.slice(0,12).arrayBuffer();
  const decode=b=>new TextDecoder().decode(b);

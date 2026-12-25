@@ -17,6 +17,7 @@
 <body>
 <main>
 <header><a href="./" id="brand"><img src="mark.svg" width="34" height="34" alt="">WebERA</a><span id="ready">本机模式</span></header>
+<div id="update" hidden><button id="applyUpdate">更新播放器</button><span id="updateText">新版已下载，游戏和存档会保留。</span></div>
 <section id="home">
 <div id="cover">
 <div class="planet"></div><div class="ring"></div><div class="ring second"></div>
@@ -28,7 +29,7 @@
 <div class="body">
 <button class="primary" id="play" hidden>启动游戏</button>
 <label class="action primary" id="loadLabel"><span id="importText">选择游戏包</span><input id="pack" type="file" multiple hidden></label>
-<p id="description">选择 .webera 文件。游戏和存档仅保存在此设备。</p>
+<p id="description">可直接选首装 ZIP 或 .webera 文件。游戏和存档仅保存在此设备。</p>
 <div class="pair">
 <a href="./demo.html">试玩原创示例 <span>↗</span></a>
 <button id="openHelp">安装说明 <span>＋</span></button>
@@ -63,13 +64,13 @@
 <details id="help"><summary>在 iPhone 上使用</summary>
 <ol>
 <li>用 Safari 打开本站，点分享，选择“添加到主屏幕”。</li>
-<li>从主屏幕图标进入，选择自己的 .webera 文件。若有 .eraimg 图片分卷，随后导入。</li>
+<li>从主屏幕图标进入，选择首装 ZIP 或自己的 .webera 文件。若有 .eraimg 图片分卷，随后导入。</li>
 <li>等右上角显示“离线就绪”，开启飞行模式后重新打开验证。无需保持电脑开机。</li>
 </ol>
-<p>只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
+<p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.6　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.7　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
 <script type="module" src="player.js"></script>
 </body></html>

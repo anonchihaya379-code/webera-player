@@ -1,7 +1,7 @@
 import {backup} from './backup.js';
 import * as db from './library.js';
 import {showMedia,disconnect} from './media.js';
-import {render} from './render.js';
+import {render,releaseArt} from './render.js';
 const el=id=>document.getElementById(id);
 let game,worker,frame,grid=false,expanded=false,timer,busy=false,uncommitted,op=0;
 const status=t=>el('progress').textContent=t;
@@ -83,16 +83,32 @@ async function listSaves(){
  }
 }
 select('pack',async files=>{
- files.sort((a,b)=>Number(!a.name.endsWith('.webera'))-Number(!b.name.endsWith('.webera')));
- if(files.filter(f=>f.name.endsWith('.webera')).length>1)throw Error('一次只能导入一个主包');
+ const main=f=>/\.webera$/i.test(f.name),zip=f=>/\.zip$/i.test(f.name);
+ files.sort((a,b)=>Number(!main(a)&&!zip(a))-Number(!main(b)&&!zip(b)));
+ if(files.filter(f=>main(f)||zip(f)).length>1)throw Error('一次只能导入一个主包或首装 ZIP');
+ let installedWithSaves=false;
  try{
   await navigator.storage?.persist?.().catch(()=>false);
+  let saves;
+  if(zip(files[0])){
+    status('正在核对首装包');
+    const bundle=await db.starter(files[0]);
+    files[0]=bundle.game;saves=bundle.backup;
+  }
   for(const [i,f] of files.entries()){
     const update=n=>status('导入 '+(i+1)+' / '+files.length+'　'+f.name+'　'+n+'%');
     update(0);
     await db.install(f,update);
   }
-  status('导入完成，已存入本机。');
+  if(saves){
+    installedWithSaves=true;
+    status('游戏已安装，正在检查附带的存档');
+    const imported=await db.importSaves(await db.current(),[saves]);
+    status(imported?'首装完成，存档和卡组已导入。':'游戏已安装，保留了本机已有存档。');
+  }else status('导入完成，已存入本机。');
+ }catch(err){
+   status(installedWithSaves?'游戏已安装，附带存档未能导入。':'');
+   throw err;
  }finally{await library()}
 });
 select('importSave',async files=>{
@@ -121,6 +137,22 @@ el('purge').onclick=run(async()=>{
  if(!game||busy||worker)return;
  if(confirm('只清理非当前版本的游戏包和图片？存档会保留。'))status('清理了 '+await db.purgeInactive()+' 个旧版本。');
 });
+let pendingTimer;
+function clearWorking(){
+ clearInterval(pendingTimer);pendingTimer=0;
+ el('running').removeAttribute('aria-busy');
+ if(game)el('sessionName').textContent=game.game;
+}
+function working(){
+ clearWorking();
+ const start=performance.now();
+ pendingTimer=setInterval(()=>{
+    const seconds=Math.floor((performance.now()-start)/1000);
+    if(!busy||!worker||uncommitted){clearWorking();return}
+    el('running').setAttribute('aria-busy','true');
+    el('sessionName').textContent=seconds<1?'正在处理…':'正在处理 · '+seconds+' 秒';
+ },500);
+}
 function pause(){
  if(timer)clearTimeout(timer);
  timer=0;
@@ -140,7 +172,7 @@ function send(input,e,timed=false){
   x=Math.round((e.clientX-r.left)*frame.width/r.width);
   y=Math.round(e.clientY-r.top);
  }
- pause();busy=true;
+ pause();busy=true;working();
  worker.postMessage({revision:frame.revision,input,timer:timed,x,y,button:e?1048576:0});
 }
 async function draw(scroll=true){
@@ -175,7 +207,7 @@ async function draw(scroll=true){
 }
 el('advance').onclick=()=>{
  if(busy||uncommitted||!frame||!worker||el('advance').hidden)return;
- pause();busy=true;status('正在跳过连续对话');
+ pause();busy=true;working();status('正在跳过连续对话');
  worker.postMessage({type:'advance',revision:frame.revision});
 };
 el('controls').onsubmit=e=>{e.preventDefault();send(el('answer').hidden?'':el('answer').value)};
@@ -191,9 +223,9 @@ el('play').onclick=run(async()=>{
    const bytes=await db.bytesFor(game,'core.zip');
    if(!bytes)throw Error('游戏包已被清理，请重新导入');
    const saves=await db.allSaves(game,true);
-   const w=worker=new Worker('./engine-worker.js',{type:'module'});
+   const w=worker=new Worker('./engine-worker.js',{type:'module'});working();
 
-   w.onerror=e=>{if(worker===w){busy=false;status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
+   w.onerror=e=>{if(worker===w){busy=false;clearWorking();status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
    w.onmessage=async({data})=>{
     if(w!==worker)return;
     if(data.status){status(data.status);return}
@@ -214,25 +246,73 @@ el('play').onclick=run(async()=>{
      else if(frame.state!=='Error')el('error').textContent='';
      status(data.changes?.length?'本机存档已更新。':'');
     }catch(e){status('');problem(e)}
-    finally{if(w===worker){busy=false;schedule()}}
+    finally{if(w===worker){busy=false;clearWorking();schedule()}}
    };
    w.postMessage({type:'boot',bytes,saves},[bytes]);
- }catch(e){busy=false;throw e}
+ }catch(e){busy=false;clearWorking();throw e}
 });
 el('brand').onclick=e=>{if(worker||busy){e.preventDefault();if(worker)el('back').click()}};
 el('back').onclick=run(async()=>{
  if(uncommitted){if(!busy)el('retry').click();return}
  if(busy&&!worker)return;
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
- op++;pause();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
+ op++;pause();clearWorking();releaseArt();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
  el('home').hidden=el('help').hidden=false;el('running').hidden=true;
  el('screen').replaceChildren();el('stats').textContent='';el('controls').hidden=true;status('');
  await library();
 });
 run(library)();
-if('serviceWorker' in navigator)run(async()=>{
- await navigator.serviceWorker.register('./sw.js');
- await navigator.serviceWorker.ready;
- el('ready').textContent='离线就绪';el('ready').className='ok';
-})();
+function askWorker(w,message){
+ return new Promise((resolve,reject)=>{
+  const channel=new MessageChannel();
+  const clock=setTimeout(()=>{channel.port1.close();reject(Error('播放器缓存检查超时，请联网后重新打开'))},45000);
+  channel.port1.onmessage=e=>{clearTimeout(clock);channel.port1.close();resolve(e.data)};
+  w.postMessage(message,[channel.port2]);
+ });
+}
+async function enableOffline(){
+ const nav=navigator.serviceWorker;
+ const label=el('ready');
+ label.textContent='检查离线资源';
+ let applying=false,reg;
+ const pending=()=>{if(reg.waiting&&nav.controller)el('update').hidden=false};
+ const observe=()=>{
+  const next=reg.installing;
+  next?.addEventListener('statechange',()=>{
+    if(next.state==='installed')setTimeout(pending,20);
+    if(next.state==='redundant'&&!reg.active)label.textContent='离线安装未完成';
+  });
+ };
+ nav.addEventListener('controllerchange',()=>{if(applying)location.reload()});
+ el('applyUpdate').onclick=run(async()=>{
+    if(busy||worker||uncommitted||!reg.waiting||applying)return;
+    busy=applying=el('play').disabled=el('applyUpdate').disabled=true;
+    el('updateText').textContent='正在应用…';
+    try{
+      if(await askWorker(reg.waiting,'apply-update')){
+        setTimeout(()=>{if(applying)location.reload()},2000);
+        return;
+      }
+      el('updateText').textContent='请先关闭其他播放器页面，再点更新。';
+    }catch(err){el('updateText').textContent=err.message}
+    busy=applying=el('play').disabled=el('applyUpdate').disabled=false;
+ });
+ const report=async()=>{
+    try{
+      const active=(await nav.ready).active;
+      const complete=active&&await askWorker(active,'verify-cache');
+      label.textContent=complete?'离线就绪':'联网修复缓存';
+      label.classList.toggle('ok',!!complete);
+    }catch{label.textContent='离线待确认';label.classList.remove('ok')}
+ };
+ try{
+    reg=await nav.register('./sw.js',{updateViaCache:'none'});
+    pending();observe();
+    reg.addEventListener('updatefound',observe);
+    window.addEventListener('online',()=>{report();reg.update().catch(()=>{})});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!worker){pending();report()}});
+    await report();
+ }catch{label.textContent='离线未启用'}
+}
+if('serviceWorker' in navigator)enableOffline();

@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "WebERA",
   "resources": {
-    "hash": "sha256-FoOOB/lqL1dbWq5jX7DGnt93GBwvnHmfhV442vqvZnE=",
+    "hash": "sha256-mm8QArDyJMDz8CUaIS2wvmJbJ9PqlVytZE+0Gh/OJJA=",
     "jsModuleNative": {
       "dotnet.native.8.0.10.dj1xb9nt8y.js": "sha256-QVxMlY7ohmjgde/bZMA0dlWDAeuUP+tEfkiSdg4DFcE="
     },
@@ -27,7 +27,6 @@
       "Microsoft.Extensions.Primitives.wasm": "sha256-opoh5mb9g1OUt3obpwrrOvmcQ+5UbUJPcBRMoP63AhU=",
       "Microsoft.JSInterop.wasm": "sha256-dDy7ROT2qoSpC98LnJGDVNfBM+5zJM+LuIN8Af0hvEA=",
       "Microsoft.JSInterop.WebAssembly.wasm": "sha256-r/+bWAAxKn2+Wu3MRYDXvKEbHjLNuptflgNuNhQdK6w=",
-      "Microsoft.VisualBasic.Core.wasm": "sha256-3tmJTdNOINvxC/HZokAauzkE9kbo5GiLIGuGyhzYWGA=",
       "System.Collections.Concurrent.wasm": "sha256-/f4Gp1JElx1sNR3CvrPvuhnUHBDjdwbtkc/dFwMfZo0=",
       "System.Collections.NonGeneric.wasm": "sha256-AsYVp1FCWEKG5FtX91fxTwydYt4fzpqVLGCjRWQ/Ko8=",
       "System.Collections.Specialized.wasm": "sha256-VCXLv3ttu6yccynBv+YdPqiLoZT9eqUciJmW86arQAI=",
@@ -51,7 +50,7 @@
       "System.Net.Http.wasm": "sha256-mpsnQL5xc6wObLMAFEkjlCmC2gArb68A5Lv+H1XCdy0=",
       "System.Net.Primitives.wasm": "sha256-qVxsE3U6sOnnu0P5A6oXLTbN6v1CQPzUJHnjIcGDkRg=",
       "System.ObjectModel.wasm": "sha256-PPlLofR1aW1cOWojsFnuYdvyZyyNYJkmLc1DHrarbPE=",
-      "System.Private.CoreLib.wasm": "sha256-EfZn/fMMRtD5BIocBYhcaxf5zuGVXLqweoVAsM7AhII=",
+      "System.Private.CoreLib.wasm": "sha256-hxQn9EGuoOAFv6c5zNxH2YyXpVCOXxSP8qDCgVkS7U8=",
       "System.Private.Uri.wasm": "sha256-cOmU32chqgnb3JvVG9OSW0PB7zBa7lSCmwEtQHAEU3s=",
       "System.Private.Xml.wasm": "sha256-W/IYxDPRpDkxkLj3a4ysFlxdv/pYM5HYxKcZA24uIs0=",
       "System.Resources.ResourceManager.wasm": "sha256-x8P1t0EbX40XnaQXJBIj4ubP65VggAswYGgAqitlmKA=",
@@ -74,7 +73,7 @@
       "System.wasm": "sha256-sH9OCj7JF+EjOteWJIPR1TDeb2POsT3uyJpKHPmvz2A=",
       "System.Xml.ReaderWriter.wasm": "sha256-tVt70PLAIF98HVmKf4YjsBkva/5siTDFdHKAnsw4nUU=",
       "System.Xml.XPath.wasm": "sha256-leVoLecY7TUR6LDOxwVlZBF6Q2IoIWikhrtA3P1tcQo=",
-      "WebERA.Engine.wasm": "sha256-wDNH3wsleleSn3po/tVruWGKxacvmucoQ0cFCT/fXO0=",
+      "WebERA.Engine.wasm": "sha256-mtafEeay7/VQ0KWG/Elzh9nC5dp1OrECW+qQJzLAW6E=",
       "WebERA.wasm": "sha256-lkMatUVYJjIlBS/6sHTQ05BXUZXv0/SBddgIFTAhEE4="
     }
   },
