@@ -83,15 +83,22 @@ export async function header(file){
  const length=new DataView(prefix).getUint32(8,true);
  if(length>5000000||length+12>=file.size)throw Error('资源索引损坏');
  const meta=JSON.parse(decode(await file.slice(12,12+length).arrayBuffer()));
- if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!Array.isArray(meta.files)||!['game','images'].includes(meta.kind)||!/^[0-9]+$/.test(meta.code))throw Error('包信息无效');
+ if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!Array.isArray(meta.files)||!['game','images','fonts'].includes(meta.kind)||!/^[0-9]+$/.test(meta.code))throw Error('包信息无效');
  if(meta.edition&&!/^[a-f0-9]{64}$/.test(meta.edition))throw Error('图片版本无效');
  const names=new Set();
- let offset=0;
+ let offset=0,fontBytes=0;
  for(const [name,start,size,hash] of meta.files){
   if(meta.edition&&!/^[a-f0-9]{64}$/.test(hash))throw Error('文件摘要无效');
-  if(!safeName(name)||names.has(name)||!(name==='core.zip'&&meta.kind==='game'||/^resources\/.*\.(webp|png|jpg|gif|bmp|jpeg)$/i.test(name))||
+  const font=meta.kind!=='images'&&/^font\/[a-f0-9]{64}\.(ttf|otf|txt)$/.test(name)&&name.slice(5,69)===hash;
+  if(font&&(fontBytes+=size)>24*1048576)throw Error('字体总量超过 24 MiB');
+  if(!safeName(name)||names.has(name)||!(font||name==='core.zip'&&meta.kind==='game'||meta.kind!=='fonts'&&/^resources\/.*\.(webp|png|jpg|gif|bmp|jpeg)$/i.test(name))||
       !Number.isSafeInteger(size)||size<1||size>80*1048576||start!==offset)throw Error('文件清单无效');
   names.add(name);offset+=size;
+ }
+ if(meta.kind==='fonts'||meta.faces!=null){
+   if(!Array.isArray(meta.faces)||meta.faces.length>16||!meta.faces.length||
+      meta.faces.some(([family,key])=>typeof family!=='string'||!family.trim()||family.length>100||/[\x00-\x1f]/.test(family)||
+       !names.has(key)||!/^font\/[a-f0-9]{64}\.(ttf|otf)$/.test(key)))throw Error('字体信息无效');
  }
  if(meta.kind==='game'&&!names.has('core.zip')||offset+12+length!==file.size)throw Error('文件不完整');
  return {...meta,offset:12+length,id:meta.code+'-'+meta.sha256+(meta.edition?'-'+meta.edition:'')};
@@ -114,8 +121,9 @@ export async function localNames(meta){
 }
 export async function install(file,progress,existing=null){
  const meta=await header(file),previous=await current();
+ if(meta.kind==='fonts'&&previous?.id!==meta.id)throw Error('字体包需要先安装同一版本的游戏');
  if(meta.kind==='images'&&previous?.id!==meta.id)throw Error('图片包与当前游戏版本不匹配，请先导入配套游戏包');
- const {files,offset,media,...summary}=meta;
+ const {files,offset,media,faces,...summary}=meta;
  if(meta.edition&&meta.kind==='images'){
   const v=previous.volumes.findIndex(row=>row[0]===meta.volume);
   if(v<0||previous.volumes[v][2]!==file.size)throw Error('图片分卷信息不正确');
@@ -158,13 +166,19 @@ export async function install(file,progress,existing=null){
    });
    progress?.(45+Math.round(fraction*55));
  }
- if(meta.kind==='game'){
-   await tx('meta',true,s=>{if(media)s.put(media,['media',meta.id]);s.put(summary,'active')});
+ if(meta.kind==='game'||faces){
+   const faceKey=['faces',meta.id];
+   const currentFaces=faces&&await preference(faceKey);
+   await tx('meta',true,s=>{
+     if(media)s.put(media,['media',meta.id]);
+     if(faces)s.put([...new Map([...(currentFaces||[]),...faces])],faceKey);
+     if(meta.kind==='game')s.put(summary,'active');
+   });
  }
  return meta.kind==='game'?summary:previous;
 }
 export async function assetCount(meta){
- return Math.max(0,(await tx('data',false,s=>s.count(range(meta.id))))-1);
+ return tx('data',false,s=>s.count(IDBKeyRange.bound([meta.id,'resources/'],[meta.id,'resources0'],false,true)));
 }
 export async function saveList(meta,version='live'){
  const keys=await tx('saves',false,s=>s.getAllKeys(range(meta.code)));
@@ -237,7 +251,7 @@ export async function purgeInactive(){
  const keys=await tx('data',false,s=>s.getAllKeys());
  const others=new Set(keys.map(k=>k[0]).filter(id=>id!==active.id));
  await tx('data',true,s=>{for(const id of others)s.delete(range(id))});
- await tx('meta',true,s=>{for(const id of others){s.delete(['media',id]);s.delete(['source',id])}});
+ await tx('meta',true,s=>{for(const id of others){s.delete(['media',id]);s.delete(['source',id]);s.delete(['faces',id])}});
  return others.size;
 }
 

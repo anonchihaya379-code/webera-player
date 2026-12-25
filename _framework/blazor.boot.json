@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "WebERA",
   "resources": {
-    "hash": "sha256-/c/NgUBVWcxY2eZZWnkmXSqRbUGcYkK7M1Ll3ZtCgIg=",
+    "hash": "sha256-bGwEvLQJFzxg2P7pfbXVVrx4DOg8oHC8glEpg2ReG5Y=",
     "jsModuleNative": {
       "dotnet.native.8.0.10.dj1xb9nt8y.js": "sha256-QVxMlY7ohmjgde/bZMA0dlWDAeuUP+tEfkiSdg4DFcE="
     },
@@ -73,8 +73,8 @@
       "System.wasm": "sha256-sH9OCj7JF+EjOteWJIPR1TDeb2POsT3uyJpKHPmvz2A=",
       "System.Xml.ReaderWriter.wasm": "sha256-tVt70PLAIF98HVmKf4YjsBkva/5siTDFdHKAnsw4nUU=",
       "System.Xml.XPath.wasm": "sha256-leVoLecY7TUR6LDOxwVlZBF6Q2IoIWikhrtA3P1tcQo=",
-      "WebERA.Engine.wasm": "sha256-+kGMmi3pkNOrODzPz4ejxUQmE4a9813kje6gxhNBYZ4=",
-      "WebERA.wasm": "sha256-0QtGDN5nLGXEbxoFanu9fUvt1jn7hl6/jsvWYkJJRFE="
+      "WebERA.Engine.wasm": "sha256-roMhxhBQAwOlNv66QDUAMAvpEKGWLNrsPd4yM32S3RE=",
+      "WebERA.wasm": "sha256-lvTxVzG1CaTeFKC3AHDHsbElYDoGoW4brAMak/IMfWc="
     }
   },
   "cacheBootResources": true,

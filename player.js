@@ -4,6 +4,26 @@ import {showMedia,disconnect} from './media.js';
 import {render,releaseArt} from './render.js';
 const el=id=>document.getElementById(id);
 let game,worker,frame,grid=false,expanded=false,timer,busy=false,uncommitted,op=0;
+const fonts=new Map();
+function clearFonts(){
+ for(const {font} of fonts.values())document.fonts.delete(font);
+ fonts.clear();
+}
+async function loadFonts(meta){
+ clearFonts();
+ if(!window.FontFace||!document.fonts)return;
+ const entries=await db.preference(['faces',meta.id])||[];
+ for(const [name,key] of entries){
+    try{
+      const bytes=await db.bytesFor(meta,key);
+      if(!bytes)continue;
+      const family='WebERAFace'+fonts.size;
+      const font=await new FontFace(family,bytes).load();
+      document.fonts.add(font);
+      fonts.set(name,{font,family});
+    }catch{ /* A bad font should not prevent loading a game. */ }
+ }
+}
 const status=t=>el('progress').textContent=t;
 function problem(e){
  el('error').textContent=e?.name==='QuotaExceededError'?'本机空间不足，请导出存档并清理旧资源。':e?.message??String(e);
@@ -31,7 +51,8 @@ async function library(){
  el('subtitle').textContent=({title:'标题测试包',core:'核心测试包',full:'完整脚本包'})[game.scope]+'　·　'+await db.assetCount(game)+' 张本机图片';
  el('saves').hidden=false;
  el('importText').textContent='导入游戏或图片分卷';el('loadLabel').classList.remove('primary');
- el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':'使用本机资源。导入配套图片分卷可补全缺少的图片。';
+ const installed=(await db.preference(['faces',game.id]))?.length||0;
+ el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':(installed?'已装 '+installed+' 个本机字体。':'使用本机资源。')+'导入配套图片分卷可补全缺少的图片。';
  await listSaves();await showMedia(game,status,run);
  home.dataset.loaded='true';el('play').hidden=false;
 }
@@ -223,7 +244,7 @@ async function draw(scroll=true){
  const serial=++op;
  const screen=el('screen');
  const holder=document.createElement('div');
- await render(holder,f,game,send,{grid,expanded});
+ await render(holder,f,game,send,{grid,expanded,fonts});
  if(op!==serial||!worker)return;
  screen.replaceChildren(...holder.children);
  screen.dataset.mode=f.mode;screen.dataset.revision=f.revision;
@@ -265,6 +286,7 @@ el('play').onclick=run(async()=>{
    const bytes=await db.bytesFor(game,'core.zip');
    if(!bytes)throw Error('游戏包已被清理，请重新导入');
    const saves=await db.allSaves(game,true);
+   await loadFonts(game);
    const w=worker=new Worker('./engine-worker.js',{type:'module'});working();
 
    w.onerror=e=>{if(worker===w){busy=false;clearWorking();status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
@@ -290,7 +312,7 @@ el('play').onclick=run(async()=>{
     }catch(e){status('');problem(e)}
     finally{if(w===worker){busy=false;clearWorking();schedule()}}
    };
-   w.postMessage({type:'boot',bytes,saves},[bytes]);
+   w.postMessage({type:'boot',bytes,saves,fonts:[...fonts.keys()]},[bytes]);
  }catch(e){busy=false;clearWorking();throw e}
 });
 el('brand').onclick=e=>{if(worker||busy){e.preventDefault();if(worker)el('back').click()}};
@@ -298,7 +320,7 @@ el('back').onclick=run(async()=>{
  if(uncommitted){if(!busy)el('retry').click();return}
  if(busy&&!worker)return;
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
- op++;pause();clearWorking();releaseArt();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
+ op++;pause();clearWorking();releaseArt();clearFonts();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
  el('play').hidden=true;el('home').hidden=el('help').hidden=false;el('running').hidden=true;
  el('screen').replaceChildren();el('stats').textContent='';el('controls').hidden=true;status('');

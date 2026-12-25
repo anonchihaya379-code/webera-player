@@ -36,7 +36,7 @@ function listing(){
   const [key,time]=line.split('\t');return [key,time];
  }));
 }
-async function load(bytes,saves){
+async function load(bytes,saves,fonts){
  status('启动 WebAssembly');
  const runtime=await dotnet.withConfigSrc(new URL('./_framework/blazor.boot.json',self.location.href).href).create();
  runtime.setModuleImports('webera-saves',{readSlot});
@@ -44,6 +44,7 @@ async function load(bytes,saves){
  api=exports.EngineBridge;
  status('读取剧本和角色数据');
  api.Mount(new Uint8Array(bytes));
+ api.SetFontNames((fonts||[]).join('\n'));
  for(const [name,data] of saves||[])await restore(name,data);
  for(const [k,v] of listing())stamps.set(k,v);
  status('执行标题脚本');
@@ -51,7 +52,7 @@ async function load(bytes,saves){
 }
 onmessage=async({data})=>{
  try{
-  const json=data.type==='boot'?await load(data.bytes,data.saves):
+  const json=data.type==='boot'?await load(data.bytes,data.saves,data.fonts):
     data.type==='advance'?api.Advance(data.revision):api.Submit(data.revision,data.input??'',!!data.timer,data.x??0,data.y??0,data.button??0);
   const changes=[],entries=listing();
   for(const [path,stamp] of entries){

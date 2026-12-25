@@ -184,7 +184,7 @@ function currentRows(rows,expanded){
 }
 function compactButtons(row){
  const buttons=[...row.children];
- if(!buttons.length||!buttons.every(b=>b.tagName==='BUTTON'&&!b.querySelector('.illustration')))return;
+ if(!buttons.length||!buttons.every(b=>b.tagName==='BUTTON'&&!b.querySelector('.illustration,[data-face]')))return;
  const labels=buttons.map(b=>{
     const raw=b.textContent.trim().replace(/\s+/g,' ');
     const m=raw.match(/^\[\s*(-?\d+)\s*\]\s*(?:[-－]\s+)?(.+)$/)||raw.match(/^(.+?)\s*\[\s*(-?\d+)\s*\]$/);
@@ -198,9 +198,10 @@ function compactButtons(row){
  row.classList.add('choices');
  buttons.forEach((b,i)=>b.replaceChildren(make('small','shortcut',labels[i][0]),make('span','caption',labels[i][1])));
 }
-export async function render(container,frame,meta,send,{grid=false,expanded=false}={}){
+export async function render(container,frame,meta,send,{grid=false,expanded=false,fonts=new Map()}={}){
  const views=make('div',grid?'sheet grid':'sheet');
  if(grid){
+    if(fonts.has(frame.fontName))views.style.fontFamily=fonts.get(frame.fontName).family+',monospace';
     views.style.width=frame.width+'px';views.style.fontSize=frame.font+'px';
     views.style.setProperty('--h',frame.lineHeight+'px');views.style.backgroundColor=frame.bg;
  }
@@ -257,7 +258,11 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
       span.className='swatch';span.style.backgroundColor=part.color;
       span.style.width=Math.abs(part.box[2])+'px';span.style.height=Math.abs(part.box[3])+'px';
     }else{
-      span.textContent=grid?(part.text||''):trimRule(part.text||'');
+      if(part.face&&fonts.has(part.face)){
+        span.style.fontFamily=fonts.get(part.face).family+',sans-serif';
+        span.dataset.face='local';
+      }
+      span.textContent=(grid||part.face)?(part.text||''):trimRule(part.text||'');
       if(part.color&&(grid||target===el))span.style.color=grid?part.color:legible(part.color);
       if(part.style&1)span.style.fontWeight=700;
       if(part.style&2)span.style.fontStyle='italic';
@@ -266,7 +271,7 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     }
     target.append(span);
   }
-  if(!grid)for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration'))b.textContent=b.dataset.input;
+  if(!grid)for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration,[data-face]'))b.textContent=b.dataset.input;
   if(!grid&&button)compactButtons(el);
   parent.append(el);
  }
