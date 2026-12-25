@@ -1,0 +1,29 @@
+@SYSTEM_TITLE
+A = 0
+$HOME
+CLEARLINE 80
+PRINTFORML %GAMEBASE_TITLE%
+PRINTL 海面起了雾。远处传来三声短笛，今晚的末班船还没靠岸。
+PRINTFORML 灯塔已点亮 {A} 次。
+PRINTBUTTON "点亮塔灯", 1
+PRINTBUTTON "查看航海日志", 2
+BINPUT
+CALLFORM SCENE_{RESULT}
+GOTO HOME
+
+@SCENE_1
+A += 1
+IF A == 1
+PRINTW 一束光划过海面，雾里亮起一盏小小的绿灯。
+ELSE
+PRINTW 光束再次扫过防波堤。船长挥了挥手。
+ENDIF
+RETURN
+
+@SCENE_2
+IF A == 0
+PRINTW 日志上只有一行铅笔字。入夜后，记得为归船开灯。
+ELSE
+PRINTFORMW 今夜已发出 {A} 次信号。船只平安入港。
+ENDIF
+RETURN

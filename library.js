@@ -1,0 +1,186 @@
+import {backup} from './backup.js';
+// Static files are cached by the service worker. Private packages and saves never enter that cache.
+const openDb=new Promise((resolve,reject)=>{
+ const r=indexedDB.open('WebERA-local',1);
+ r.onupgradeneeded=()=>{for(const name of ['meta','data','saves'])r.result.createObjectStore(name)};
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+});
+async function tx(name,write,action){
+ const db=await openDb;
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction(name,write?'readwrite':'readonly');
+  t.onabort=()=>reject(t.error??Error('本地存储操作已取消'));
+  try{const result=action(t.objectStore(name)); t.oncomplete=()=>resolve(result?.result)}
+  catch(e){t.abort();reject(e)}
+ });
+}
+const get=(store,key)=>tx(store,false,s=>s.get(key));
+const put=(store,key,value)=>tx(store,true,s=>s.put(value,key));
+const range=id=>IDBKeyRange.bound([id],[id,[]]);
+export const current=()=>get('meta','active');
+export const bytesFor=(meta,path)=>get('data',[meta.id,path]);
+export const safeName=n=>typeof n==='string'&&n.length<768&&!/[\x00-\x1f\\:]/.test(n)&&n.split('/').every(x=>x&&x!=='.'&&x!=='..');
+export async function header(file){
+ const prefix=await file.slice(0,12).arrayBuffer();
+ const decode=b=>new TextDecoder().decode(b);
+ if(prefix.byteLength!==12||decode(prefix.slice(0,8))!=='WEBERA01')throw Error('无法识别所选游戏包');
+ const length=new DataView(prefix).getUint32(8,true);
+ if(length>5000000||length+12>=file.size)throw Error('资源索引损坏');
+ const meta=JSON.parse(decode(await file.slice(12,12+length).arrayBuffer()));
+ if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!Array.isArray(meta.files)||!['game','images'].includes(meta.kind)||!/^[0-9]+$/.test(meta.code))throw Error('包信息无效');
+ if(meta.edition&&!/^[a-f0-9]{64}$/.test(meta.edition))throw Error('图片版本无效');
+ const names=new Set();
+ let offset=0;
+ for(const [name,start,size,hash] of meta.files){
+  if(meta.edition&&!/^[a-f0-9]{64}$/.test(hash))throw Error('文件摘要无效');
+  if(!safeName(name)||names.has(name)||!(name==='core.zip'&&meta.kind==='game'||/^resources\/.*\.(webp|png|jpg|gif|bmp|jpeg)$/i.test(name))||
+      !Number.isSafeInteger(size)||size<1||size>80*1048576||start!==offset)throw Error('文件清单无效');
+  names.add(name);offset+=size;
+ }
+ if(meta.kind==='game'&&!names.has('core.zip')||offset+12+length!==file.size)throw Error('文件不完整');
+ return {...meta,offset:12+length,id:meta.code+'-'+meta.sha256+(meta.edition?'-'+meta.edition:'')};
+}
+export const preference=key=>get('meta',key);
+export const setPreference=(key,value)=>put('meta',key,value);
+export const catalog=meta=>get('meta',['media',meta.id]);
+export async function verify(data,expected){
+ if(!crypto.subtle)throw Error('校验文件需要 HTTPS 或本机预览网址。');
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+ if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==expected)throw Error('文件校验失败，请重新拷贝原包。');
+}
+export async function cacheAsset(meta,name,data){
+ if(!safeName(name)||!name.startsWith('resources/'))throw Error('图片路径无效');
+ await put('data',[meta.id,name],data);
+}
+export async function localNames(meta){
+ const keys=await tx('data',false,s=>s.getAllKeys(range(meta.id)));
+ return new Set(keys.map(k=>k[1]));
+}
+export async function install(file,progress){
+ const meta=await header(file),previous=await current();
+ if(meta.kind==='images'&&previous?.id!==meta.id)throw Error('图片包与当前游戏版本不匹配，请先导入配套游戏包');
+ const {files,offset,media,...summary}=meta;
+ if(meta.edition&&meta.kind==='images'){
+  const v=previous.volumes.findIndex(row=>row[0]===meta.volume);
+  if(v<0||previous.volumes[v][2]!==file.size)throw Error('图片分卷信息不正确');
+  const expected=(await catalog(previous)).filter(row=>row[1]===v);
+  if(expected.length!==files.length||files.some(([name,start,n,hash],i)=>{
+    const [key,,at,size,digest]=expected[i];
+    return key!==name||at!==offset+start||n!==size||hash!==digest;
+  }))throw Error('图片清单与主包不符');
+ }
+ if(meta.edition&&meta.kind==='game'&&(!Array.isArray(media)||!Array.isArray(meta.volumes)||
+     media.some(([name,v,at,n,hash])=>!safeName(name)||!name.startsWith('resources/')||!meta.volumes[v]||
+       !Number.isSafeInteger(at)||at<12||!Number.isSafeInteger(n)||n<1||n>80*1048576||at+n>meta.volumes[v][2]||!/^[a-f0-9]{64}$/.test(hash))))
+  throw Error('图片分卷目录无效');
+ // Read adjacent files together. WebKit's file provider can be slow for thousands of tiny slices.
+ async function* groups(){
+   let i=0;
+   while(i<files.length){
+     const first=i,begin=files[i][1];let end=begin;
+     do{
+       end+=files[i++][2];
+     }while(i<files.length&&i-first<128&&end-begin+files[i][2]<=4*1048576);
+     const data=await file.slice(offset+begin,offset+end).arrayBuffer();
+     if(data.byteLength!==end-begin)throw Error('本机文件读取中断，请重试');
+     yield {entries:files.slice(first,i),begin,data,fraction:end/(file.size-offset)};
+   }
+ }
+ // Validate the whole immutable File snapshot before committing even the first batch.
+ for await(const {entries,begin,data,fraction} of groups()){
+   await Promise.all(entries.map(([name,start,n,digest])=>{
+     const expected=name==='core.zip'?meta.sha256:digest;
+     if(expected)return verify(new Uint8Array(data,start-begin,n),expected);
+   }));
+   progress?.(Math.round(fraction*45));
+ }
+ for await(const {entries,begin,data,fraction} of groups()){
+   await tx('data',true,s=>{
+     for(const [name,start,n] of entries)
+       s.put(entries.length===1?data:data.slice(start-begin,start-begin+n),[meta.id,name]);
+   });
+   progress?.(45+Math.round(fraction*55));
+ }
+ if(meta.kind==='game'){
+   await tx('meta',true,s=>{if(media)s.put(media,['media',meta.id]);s.put(summary,'active')});
+ }
+ return meta.kind==='game'?summary:previous;
+}
+export async function assetCount(meta){
+ return Math.max(0,(await tx('data',false,s=>s.count(range(meta.id))))-1);
+}
+export async function saveList(meta,version='live'){
+ const keys=await tx('saves',false,s=>s.getAllKeys(range(meta.code)));
+ return keys.filter(k=>k[2]===version).map(k=>k[1]).sort();
+}
+export async function saveData(meta,key,version='live',asFile=false){
+ const data=await get('saves',[meta.code,key,version]);
+ if(!data)return data;
+ if(asFile)return data instanceof Blob?data:new Blob([data]);
+ return data instanceof Blob?data.arrayBuffer():data;
+}
+export async function saveBatch(meta,changes){
+ if(!changes?.length)return;
+ return tx('saves',true,s=>{
+  for(const [path,bytes] of changes){
+   if(!safeName(path)||! /^(sav|Deck)\//i.test(path))throw Error('存档路径无效');
+   const key=[meta.code,path,'live'];
+   const old=s.get(key);
+   old.onsuccess=()=>{
+    if(old.result!=null)s.put(old.result,[meta.code,path,'previous']);
+    if(bytes==null)s.delete(key);else s.put(bytes,key);
+   };
+  }
+ });
+}
+export async function importSaves(meta,files){
+ const seen=new Set(),live=await saveList(meta);
+ if(files.reduce((n,f)=>n+f.size,0)>128*1048576)throw Error('一次最多导入 128 MiB 存档');
+ const zipped=files.some(file=>/\.zip$/i.test(file.name));
+ let changes=[];
+ if(zipped){
+   if(files.length!==1)throw Error('一次只选择一个 ZIP 存档备份');
+   changes=await backup({action:'unpack',content:await files[0].arrayBuffer()});
+ }else{
+   for(const f of files){
+     if(!f.size||f.size>32*1048576)throw Error('单份存档限 32 MiB 且不能为空');
+     const dir=/\.sav$/i.test(f.name)?'sav/':'Deck/';
+     changes.push([dir+f.name,await f.arrayBuffer()]);
+   }
+ }
+ for(const row of changes){
+   const [key,bytes]=row;
+   const name=key.split('/').pop();
+   const sav=/^sav\/(global|save\d+)\.sav$/i.test(key);
+   if(!safeName(key)||!sav&&!/^Deck\/[^/]+\.txt$/i.test(key))throw Error('请选择 global.sav、save数字.sav、卡组 TXT 或存档备份 ZIP');
+   const path=sav?key.toLowerCase():key;
+   if(seen.has(path.toLowerCase()))throw Error('同一存档不能重复导入');
+   if(sav){
+     const view=new DataView(bytes);
+     if(bytes.byteLength<34||view.getUint32(0)!==0x89455241||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(8,true)!==1808)
+       throw Error(name+' 并非未压缩 ERA 1808 存档');
+     const offset=16+4*view.getUint32(12,true);
+     if(offset+17>bytes.byteLength||view.getUint8(offset)!==(path==='sav/global.sav'?1:0)||view.getBigInt64(offset+1,true)!==BigInt(meta.code))
+       throw Error(name+' 的游戏编号或存档类型不符');
+   }
+   seen.add(path.toLowerCase());row[0]=path;
+ }
+ if(!zipped&&changes.some(([key])=>key.startsWith('sav/')))changes=await backup({action:'check',entries:changes});
+ if(live.some(path=>seen.has(path.toLowerCase()))&&!confirm('本机已有同名存档。确认替换并保留上一份备份？'))return false;
+ await saveBatch(meta,changes);return true;
+}
+export async function allSaves(meta,asFiles=false){
+ const entries=[];
+ for(const path of await saveList(meta))entries.push([path,await saveData(meta,path,'live',asFiles)]);
+ return entries;
+}
+export async function purgeInactive(){
+ const active=await current();
+ if(!active)return;
+ const keys=await tx('data',false,s=>s.getAllKeys());
+ const others=new Set(keys.map(k=>k[0]).filter(id=>id!==active.id));
+ await tx('data',true,s=>{for(const id of others)s.delete(range(id))});
+ await tx('meta',true,s=>{for(const id of others){s.delete(['media',id]);s.delete(['source',id])}});
+ return others.size;
+}
+

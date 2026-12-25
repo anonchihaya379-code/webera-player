@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1923"><title>WebERA · 试运行</title>
+<meta name="apple-mobile-web-app-title" content="WebERA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="manifest" href="app.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eae9df;background:radial-gradient(ellipse at top,#203747,#0e1923 70%);min-height:100vh;font:16px/1.8 system-ui,sans-serif}main{max-width:620px;margin:auto;padding:24px 18px 60px}header,footer{display:flex;align-items:center;justify-content:space-between}header{margin:0 2px 22px;font:bold 21px Georgia;letter-spacing:1px}small,footer,#info{color:#a2bec6;font:13px/1.6 system-ui}article{border-radius:22px;overflow:hidden;background:#152634;border:1px solid #344955;box-shadow:0 18px 48px #0003}svg{display:block;width:100%}section{padding:20px 22px 24px}h1{font: bold 26px/1.5 Georgia,serif;letter-spacing:2px;margin:0 0 10px;color:#ffe2ac}p{margin:9px 0;white-space:pre-wrap;overflow-wrap:anywhere}#choices{margin-top:20px;display:grid;gap:10px}button,label,input{cursor:pointer;border:1px solid #43616c;color:#edf4ef;background:#203744;border-radius:12px;font:inherit;min-height:48px;padding:9px 14px;text-align:center}button:first-child{background:#ffd99b;color:#14232d;font-weight:600;border:0}button:active,label:active{opacity:.7}footer{margin:20px 0 12px}footer button{background:none!important;color:#c3d6dd!important;border:0;padding:0;font:inherit}details{border-top:1px solid #36505f;padding:12px 0;font-size:14px;color:#b3c8d1}summary{cursor:pointer}label{display:block;margin:12px 0}input{min-width:0;width:100%}#info{overflow-wrap:anywhere}#error{color:#ffba9e;overflow-wrap:anywhere}
+</style>
+<main><header><a href="./" style="color:inherit;text-decoration:none">‹ WebERA</a> <small id="status">正在加载引擎</small></header>
+<article>
+<svg viewBox="0 0 600 209" aria-label="暮色中照向海湾的灯塔" role="img">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#14314b"/><stop offset="1" stop-color="#e09f81"/></linearGradient><linearGradient id="beam"><stop stop-color="#ffe3a1" stop-opacity="0"/><stop offset="1" stop-color="#ffedba" stop-opacity=".86"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0H600V175H0Z"/><circle cx="135" cy="97" r="37" fill="#ffdfae"/>
+<path fill="#425569" d="M0 86L77 113L104 109L161 126L222 121L318 154H0Z"/>
+<path fill="#203f52" d="M0 142H600V209H0Z"/><path fill="#132735" d="M600 110L521 138L464 128L418 141L384 171L315 186L288 209H600Z"/>
+<path fill="#eec9a6" d="M431 135L441 62H459L468 135Z"/><path fill="#ba6956" d="M437 86H462L465 105H435Z"/>
+<path fill="#132735" d="M433 65H467V60H461V43H465L450 31L435 43H439V60H433Z"/><path fill="url(#beam)" d="M0 6L450 47V56L0 133Z"/><path fill="#fff3bc" d="M442 46H458V59H442Z"/>
+<path stroke="#edbc92" stroke-width="2" opacity=".7" d="M104 148h64m-48 6h22m-44 7h50m-24 8h53m-69 11h21m-11 9h43"/>
+<path stroke="#92bbc5" opacity=".5" d="M0 157h52m130 13h73m42-15h60m-108 37h47M12 194h62"/>
+<path stroke="#efddc1" fill="none" d="M236 63q7-3 12 4q4-9 13-8m12-16q6-2 9 3q5-7 10-6"/>
+</svg>
+<section><div id="story" aria-live="polite"></div><div id="choices"></div></section></article>
+<footer><span id="file">原创示例 · ERB + CSV</span><button id="reset">重新开始 ↻</button></footer>
+<details><summary>本地文件与存档检查</summary>
+<p>选择一份 UTF-8 ERB，可同时选择 GameBase.csv 和角色索引 characters.json。仅支持部分指令。文件留在本机。</p>
+<label>打开脚本、CSV 或角色索引<input hidden id="source" type="file" multiple accept=".erb,.csv,.json"></label>
+<label>检查 SAV 存档<input hidden id="save" type="file" multiple accept=".sav"></label>
+<div id="info"></div><button id="demo">恢复原创示例</button></details>
+<p id="error" role="alert"></p></main>
+<script src="_framework/blazor.webassembly.js" autostart="false"></script><script src="app.js"></script></html>

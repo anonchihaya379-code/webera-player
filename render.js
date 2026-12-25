@@ -1,0 +1,171 @@
+import {imageBytes} from './media.js';
+const make=(tag,cls,text)=>{
+ const node=document.createElement(tag);
+ if(cls)node.className=cls;
+ if(text!=null)node.textContent=text;
+ return node;
+};
+const recent=new Map();
+async function asset(meta,key){
+ const id=meta.id+'/'+key;
+ if(recent.has(id)){const hit=recent.get(id);recent.delete(id);recent.set(id,hit);return hit}
+ const task=(async()=>{
+   const data=await imageBytes(meta,key);
+   if(!data)return null;
+   const url=URL.createObjectURL(new Blob([data],{type:'image/'+key.split('.').pop().toLowerCase().replace('jpg','jpeg')}));
+   try{
+     const image=new Image();
+     image.src=url;
+     await image.decode();
+     return image;
+   }finally{URL.revokeObjectURL(url)}
+ })();
+ recent.set(id,task);
+ if(recent.size>6)recent.delete(recent.keys().next().value);
+ let img;
+ try{img=await task}catch(e){recent.delete(id);throw e}
+ if(!img||img.width*img.height>2500000)recent.delete(id);
+ return img;
+}
+async function paint(node,p,meta){
+ const rect=p.rect||[0,0,p.w,1],w=Math.max(1,Math.abs(rect[2])),h=Math.max(1,Math.abs(rect[3]));
+ const canvas=make('canvas','art');
+ const scale=Math.min(2,1400/w,1400/h);
+ canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+ canvas.setAttribute('aria-label',p.sprite);
+ canvas.style.width=w+'px';
+ node.append(canvas);
+ const ctx=canvas.getContext('2d');
+ if(!ctx)throw Error('图片内存不足');
+ ctx.scale(scale,scale);
+ if(!p.layers?.length)throw Error('图片未导入');
+ for(const l of p.layers){
+   const [x,y,width,height]=l.dst;
+   ctx.globalAlpha=Math.max(0,Math.min(1,l.alpha));
+   if(l.kind==='image'){
+     const img=await asset(meta,l.value);
+     if(!img)throw Error('缺少图片包');
+     ctx.drawImage(img,...l.src,...l.dst);
+   }else if(l.kind==='text'){
+     ctx.font=height+'px sans-serif';ctx.textBaseline='top';
+     ctx.fillStyle='#'+(l.weight&0xffffff).toString(16).padStart(6,'0');
+     ctx.fillText(l.value,x,y);
+   }else{
+     ctx.fillStyle=ctx.strokeStyle=l.value;ctx.lineWidth=l.weight||1;
+     if(l.kind==='line'){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+width,y+height);ctx.stroke()}
+     if(l.kind==='rect')ctx.strokeRect(...l.dst);
+     if(l.kind==='fill')ctx.fillRect(...l.dst);
+   }
+ }
+}
+function legible(hex){
+ if(!hex?.startsWith('#'))return '';
+ const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ if(Math.max(...rgb)<115)return '#afbdc2';
+ if(Math.min(...rgb)>170&&Math.max(...rgb)-Math.min(...rgb)<15)return '';
+ return hex;
+}
+const textFor=p=>p.text??'';
+const divider=/^[─—━=－―\-]{6,}$/;
+const trimRule=t=>t.replace(/[─—━－―]{4,}/g,'').replace(/[ \t\u3000]{3,}/g,' ');
+function currentRows(rows,expanded){
+ if(expanded||rows.length<=34)return rows;
+ const first=rows.findIndex(l=>l.parts.some(p=>p.input!=null));
+ // Keep the context just above a prompt, including the picture that belongs to it.
+ let start=first<0?rows.length-38:Math.max(0,first-14);
+ if(rows.length<=65&&first>=32&&rows[2]?.parts.some(p=>p.sprite))start=31;
+ return rows.slice(Math.max(0,start));
+}
+function compactButtons(row){
+ const buttons=[...row.children];
+ if(!buttons.length||!buttons.every(b=>b.tagName==='BUTTON'&&!b.querySelector('.illustration')))return;
+ const labels=buttons.map(b=>{
+    const raw=b.textContent.trim().replace(/\s+/g,' ');
+    const m=raw.match(/^\[\s*(-?\d+)\s*\]\s*(?:[-－]\s+)?(.+)$/)||raw.match(/^(.+?)\s*\[\s*(-?\d+)\s*\]$/);
+    if(!m)return null;
+    const value=b.dataset.input;
+    const text=(m[1]===value?m[2]:m[2]===value?m[1]:'').trim();
+    if(!text||/^-+$/.test(text)||text.length>10||/^\[/.test(text))return null;
+    return [value,text];
+ });
+ if(!labels.every(Boolean)||buttons.length<2)return;
+ row.classList.add('choices');
+ buttons.forEach((b,i)=>b.replaceChildren(make('small','shortcut',labels[i][0]),make('span','caption',labels[i][1])));
+}
+export async function render(container,frame,meta,send,{grid=false,expanded=false}={}){
+ const views=make('div',grid?'sheet grid':'sheet');
+ if(grid){
+    views.style.width=frame.width+'px';views.style.fontSize=frame.font+'px';
+    views.style.setProperty('--h',frame.lineHeight+'px');views.style.backgroundColor=frame.bg;
+ }
+ const tasks=[];
+ let empty=0;
+ function row(line,parent){
+  const text=line.parts.map(textFor).join('');
+  const button=line.parts.some(p=>p.input!=null);
+  const media=line.parts.some(p=>p.sprite||p.children||p.box);
+  if(!grid&&!text.trim()&&!button&&!media){empty++;return}
+  if(!grid&&!button&&!media){
+    if(divider.test(text.trim())){
+      if(parent.childElementCount&&!['HR','H3'].includes(parent.lastElementChild.tagName))parent.append(make('hr'));
+      empty=0;return;
+    }
+    const clean=trimRule(text).trim();
+    if(!clean||/^[┏┓┗┛┃│─━\s]+$/.test(clean))return;
+    if(clean.length<32&&/[─—━－―]{4,}/.test(text)){
+       if(parent.lastElementChild?.tagName==='HR')parent.lastElementChild.remove();
+       parent.append(make('h3','subhead',clean));empty=0;return;
+    }
+  }
+  const el=make('div','row'+(button?' options':''));
+  if(!grid&&empty>0&&empty<6)el.style.marginTop='0.5rem';
+  empty=0;
+  if(!grid)el.style.textAlign=['left','center','right'][line.align]||'left';
+  let target,previous;
+  for(const part of line.parts){
+    if(part.children){
+       const box=make('div','inner');
+       for(const child of part.children)row(child,box);
+       el.append(box);continue;
+    }
+    if(!grid&&part.input==null&&!part.sprite&&!part.box&&!trimRule(textFor(part)).trim()&&button)continue;
+    if(part.input!=null){
+      if(!target||previous!==part.input||grid){
+        target=make('button','option');target.type='button';target.dataset.input=part.input;
+        target.onclick=e=>send(part.input,e);
+        el.append(target);
+      }
+      previous=part.input;
+    }else{target=el;previous=undefined}
+    if(part.hint)target.title=part.hint;
+    const span=make('span');
+    if(grid){
+       const pos=target===el?span:target;
+       pos.style.position='absolute';pos.style.left=part.x+'px';pos.style.width=Math.max(part.w,1)+'px';
+       if(part.sprite)pos.style.top=part.rect[1]+'px';
+    }
+    if(part.sprite){
+      span.className='illustration';
+      tasks.push(paint(span,part,meta).catch(err=>{span.replaceChildren(make('small','missing',err.message+' · '+part.sprite))}));
+    }else if(part.box){
+      span.className='swatch';span.style.backgroundColor=part.color;
+      span.style.width=Math.abs(part.box[2])+'px';span.style.height=Math.abs(part.box[3])+'px';
+    }else{
+      span.textContent=grid?(part.text||''):trimRule(part.text||'');
+      if(part.color&&(grid||target===el))span.style.color=grid?part.color:legible(part.color);
+      if(part.style&1)span.style.fontWeight=700;
+      if(part.style&2)span.style.fontStyle='italic';
+      if(part.style&4)span.style.textDecoration='underline';
+      if(part.style&8)span.style.textDecoration='line-through';
+    }
+    target.append(span);
+  }
+  if(!grid)for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration'))b.textContent=b.dataset.input;
+  if(!grid&&button)compactButtons(el);
+  parent.append(el);
+ }
+ for(const line of currentRows(frame.lines,expanded))row(line,views);
+ await Promise.all(tasks);
+ container.replaceChildren(views);
+}
+

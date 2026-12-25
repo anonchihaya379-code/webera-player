@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101d25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>WebERA · 随身剧场</title>
+<meta name="apple-mobile-web-app-title" content="WebERA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="player.css">
+</head>
+<body>
+<main>
+<header><a href="./" id="brand"><img src="mark.svg" width="34" height="34" alt="">WebERA</a><span id="ready">本机模式</span></header>
+<section id="home">
+<div id="cover">
+<div class="planet"></div><div class="ring"></div><div class="ring second"></div>
+<div class="star">✦</div><div class="star tiny">✦</div>
+<small id="edition">WEBERA　 /　 EEv52</small>
+<h1 id="title">随身剧场</h1>
+<p id="subtitle">导入本机游戏包，离线阅读与游玩。</p>
+</div>
+<div class="body">
+<button class="primary" id="play" hidden>启动游戏</button>
+<label class="action primary" id="loadLabel"><span id="importText">选择游戏包</span><input id="pack" type="file" multiple hidden></label>
+<p id="description">选择 .webera 文件。游戏和存档仅保存在此设备。</p>
+<div class="pair">
+<a href="./demo.html">试玩原创示例 <span>↗</span></a>
+<button id="openHelp">安装说明 <span>＋</span></button>
+</div>
+</div>
+</section>
+<section id="running" hidden>
+<div class="tools"><button id="back">‹ 返回</button><strong id="sessionName"></strong><button id="layout">原排版</button><button id="history">历史</button></div>
+<div id="screen" tabindex="0"></div>
+<form id="controls" hidden><button id="advance" type="button" hidden>跳到选项</button><input id="answer" aria-label="输入内容" autocomplete="off"><button id="submit" class="primary" type="submit">确定</button></form>
+<div class="stats" id="stats"></div>
+</section>
+<p id="progress" role="status"></p><pre id="error" role="alert"></pre>
+<section id="rescue" hidden>
+<strong>存档尚未写入本机</strong><p>请先导出下面的文件。保留这个窗口，腾出空间后重试。</p>
+<div id="pending"></div><button id="retry" class="primary">重试保存</button>
+</section>
+<details id="media" hidden><summary id="mediaSummary">图片分卷</summary>
+<p>展开类别查看文件名和已装数量。缺少的图片可以之后再补，导入时会核对内容。</p>
+<div id="mediaGroups"></div>
+<details id="sources"><summary>按需联网　<span id="network"></span></summary>
+<p>可选。填入你信任的图片分卷目录，支持不同类别分开存。游戏只在本机缺图时请求对应文件的一小段，校验后存到本机。</p>
+<p>服务端需要支持跨域和 HTTP Range。对方能看到请求的文件和字节范围。请勿填入密钥、个人令牌或带密码的网址。</p>
+<div id="sourceFields"></div>
+<div class="pair"><button class="primary" id="saveSources">保存来源</button><button id="clearSources">关闭联网</button></div>
+</details></details>
+<details id="saves" hidden><summary>存档与卡组</summary>
+<p>离开游戏前请先在游戏内保存。清理网站数据会删除本地存档，请定期导出到“文件”。</p>
+<label class="action">导入存档、卡组或备份 ZIP<input id="importSave" type="file" multiple hidden></label>
+<button class="action" id="backupAll" hidden>打包导出全部存档与卡组</button>
+<div id="saveList"></div></details>
+<details id="help"><summary>在 iPhone 上使用</summary>
+<ol>
+<li>用 Safari 打开本站，点分享，选择“添加到主屏幕”。</li>
+<li>从主屏幕图标进入，选择自己的 .webera 文件。若有 .eraimg 图片分卷，随后导入。</li>
+<li>等右上角显示“离线就绪”，开启飞行模式后重新打开验证。无需保持电脑开机。</li>
+</ol>
+<p>只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
+<button id="purge">清理非当前游戏的资源缓存</button>
+</details>
+<footer><span>WebERA 0.6　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+</main>
+<script type="module" src="player.js"></script>
+</body></html>

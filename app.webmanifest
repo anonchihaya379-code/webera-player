@@ -1,0 +1,27 @@
+{
+  "name": "WebERA",
+  "short_name": "WebERA",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#101d25",
+  "background_color": "#101d25",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "scope": "./",
+  "id": "./"
+}
