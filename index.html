@@ -40,8 +40,9 @@
 </div>
 </section>
 <section id="running" hidden>
-<div class="tools"><button id="back">‹ 返回</button><strong id="sessionName"></strong><button id="language" aria-pressed="true">中文</button><button id="layout">原排版</button><button id="history">历史</button></div>
+<div class="tools"><button id="back">‹ 返回</button><strong id="sessionName"></strong><button id="language" aria-pressed="true">中文</button><button id="talkOpen" hidden>对话</button><button id="history">历史</button></div>
 <div id="screen" tabindex="0"></div>
+<div id="timebar" hidden aria-hidden="true"></div>
 <form id="controls" hidden><button id="advance" type="button" hidden>跳到选项</button><input id="answer" aria-label="输入内容" autocomplete="off"><button id="submit" class="primary" type="submit">确定</button></form>
 <div class="stats" id="stats"></div>
 </section>
@@ -74,7 +75,26 @@
 <p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.8.7　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.8.8　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
+<dialog id="talk" aria-labelledby="talkTitle">
+<header><strong id="talkTitle">角色对话</strong><button id="talkClose">关闭</button></header>
+<details id="talkConfig"><summary>连接、角色与记忆设置</summary><div class="talk-settings">
+<label>完整接口地址 · OpenAI 兼容<input id="talkUrl" type="url" placeholder="https://…/v1/chat/completions" autocomplete="off" spellcheck="false"></label>
+<label>模型名称<input id="talkModel" maxlength="120" autocomplete="off"></label>
+<label>API 密钥 · 仅本次运行使用<input type="password" id="talkKey" autocomplete="off" placeholder="需要验证时填写"></label>
+<button id="forgetKey">忘记密钥</button>
+<label>角色名 · 同一游戏内按名字区分记录<input id="talkName" maxlength="48" list="talkNames" placeholder="输入或选择角色" autocomplete="off"></label><datalist id="talkNames"></datalist>
+<label>人格与说话风格<textarea id="talkPersona" maxlength="2000" placeholder="背景、性格、称呼习惯"></textarea></label>
+<label>长期记忆 · 自行编辑<textarea id="talkMemory" maxlength="3000" placeholder="你们的关系、约定和重要经历"></textarea></label>
+<button id="talkSave">保存并返回对话</button><button id="talkErase">清除此角色的资料和对话</button>
+</div></details>
+<div id="talkLog" role="log"></div>
+<div id="talkStatus" role="status"></div>
+<form id="talkForm"><textarea aria-label="消息" id="talkText" required maxlength="2400" placeholder="输入想说的话…"></textarea>
+<label id="talkHint"><input type="checkbox" id="talkSuggest"> 附上可用互动名称，请 AI 推荐下一步</label>
+<button type="button" id="talkNext" hidden></button>
+<div id="talkActions"><button type="button" id="talkAbort" hidden>停止</button><button type="submit" id="talkSend">发送</button></div></form>
+</dialog>
 <script type="module" src="player.js"></script>
 </body></html>

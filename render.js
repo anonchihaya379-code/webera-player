@@ -240,21 +240,16 @@ function compactButtons(row){
  if(labels.some(([,t])=>t.length>9))row.classList.add('long-choices');
  buttons.forEach((b,i)=>b.replaceChildren(make('small','shortcut',labels[i][0]),make('span','caption',labels[i][1])));
 }
-export async function render(container,frame,meta,send,{grid=false,expanded=false,fonts=new Map()}={}){
- const views=make('div',grid?'sheet grid':'sheet');
- if(grid){
-    if(fonts.has(frame.fontName))views.style.fontFamily=fonts.get(frame.fontName).family+',monospace';
-    views.style.width=frame.width+'px';views.style.fontSize=frame.font+'px';
-    views.style.setProperty('--h',frame.lineHeight+'px');views.style.backgroundColor=frame.bg;
- }
+export async function render(container,frame,meta,send,{expanded=false,fonts=new Map()}={}){
+ const views=make('div','sheet');
  const tasks=[];
  let empty=0;
  function row(line,parent){
   const text=line.parts.map(textFor).join('');
   const button=line.parts.some(p=>p.input!=null);
   const media=line.parts.some(p=>p.sprite||p.children||p.box);
-  if(!grid&&!text.trim()&&!button&&!media){empty++;return}
-  if(!grid&&!button&&!media){
+  if(!text.trim()&&!button&&!media){empty++;return}
+  if(!button&&!media){
     if(divider.test(text.trim())){
       if(parent.childElementCount&&!['HR','H3'].includes(parent.lastElementChild.tagName))parent.append(make('hr'));
       empty=0;return;
@@ -267,9 +262,9 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     }
   }
   const el=make('div','row'+(button?' options':''));
-  if(!grid&&empty>0&&empty<6)el.style.marginTop='0.5rem';
+  if(empty>0&&empty<6)el.style.marginTop='0.5rem';
   empty=0;
-  if(!grid)el.style.textAlign=['left','center','right'][line.align]||'left';
+  el.style.textAlign=['left','center','right'][line.align]||'left';
   let target,previous;
   for(const part of line.parts){
     if(part.children){
@@ -277,9 +272,9 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
        for(const child of part.children)row(child,box);
        el.append(box);continue;
     }
-    if(!grid&&part.input==null&&!part.sprite&&!part.box&&!trimRule(textFor(part)).trim()&&button)continue;
+    if(part.input==null&&!part.sprite&&!part.box&&!trimRule(textFor(part)).trim()&&button)continue;
     if(part.input!=null){
-      if(!target||previous!==part.input||grid){
+      if(!target||previous!==part.input){
         target=make('button','option');target.type='button';target.dataset.input=part.input;
         target.onclick=e=>send(part.input,e);
         el.append(target);
@@ -288,11 +283,6 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     }else{target=el;previous=undefined}
     if(part.hint)target.title=part.hint;
     const span=make('span');
-    if(grid){
-       const pos=target===el?span:target;
-       pos.style.position='absolute';pos.style.left=part.x+'px';pos.style.width=Math.max(part.w,1)+'px';
-       if(part.sprite)pos.style.top=part.rect[1]+'px';
-    }
     if(part.sprite){
       span.className='illustration';
       tasks.push({node:span,part});
@@ -304,8 +294,8 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
         span.style.fontFamily=fonts.get(part.face).family+',sans-serif';
         span.dataset.face='local';
       }
-      span.textContent=(grid||part.face)?(part.text||''):trimRule(part.text||'');
-      if(part.color&&(grid||target===el))span.style.color=grid?part.color:legible(part.color);
+      span.textContent=(part.face)?(part.text||''):trimRule(part.text||'');
+      if(part.color&&(target===el))span.style.color=legible(part.color);
       if(part.style&1)span.style.fontWeight=700;
       if(part.style&2)span.style.fontStyle='italic';
       if(part.style&4)span.style.textDecoration='underline';
@@ -313,8 +303,8 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
     }
     target.append(span);
   }
-  if(!grid)for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration,[data-face]'))b.textContent=b.dataset.input;
-  if(!grid&&button){
+  for(const b of el.querySelectorAll('button'))if(!b.textContent.trim()&&!b.querySelector('.illustration,[data-face]'))b.textContent=b.dataset.input;
+  if(button){
     compactButtons(el);
     if(el.querySelectorAll('button').length===5&&line.parts.some(p=>p.sprite&&p.rect?.[2]>=220&&p.rect[3]<=40)){
       el.classList.add('color-ramp');
@@ -324,8 +314,8 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
  }
  const rows=currentRows(frame.lines,expanded);
  const ctx={make,send,tasks,fonts,row};
- if(grid||expanded||frame.mode==='PrimitiveMouseKey'||(!renderBoard(views,frame.lines,rows,ctx)&&!phonePage(views,rows,ctx))){
-   const adapt=!grid&&frame.mode!=='PrimitiveMouseKey';
+ if(expanded||frame.mode==='PrimitiveMouseKey'||(!renderBoard(views,frame.lines,rows,ctx)&&!phonePage(views,rows,ctx))){
+   const adapt=frame.mode!=='PrimitiveMouseKey';
    for(let i=0;i<rows.length;i++){
      const count=adapt&&compactStatus(rows,i,views,ctx);
      if(count){i+=count-1;empty=0;continue}
@@ -335,9 +325,10 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
  }
  stop();
  await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
- if(!grid&&!expanded&&frame.mode!=='PrimitiveMouseKey')compactPrompt(views);
- if(!grid&&!expanded&&views.querySelector('.roster-row'))rosterSearch(views,make);
- if(!grid&&!expanded&&frame.mode!=='PrimitiveMouseKey'&&!views.querySelector('.table-panel'))mountInteractions(views,make);
+ if(!expanded&&frame.mode!=='PrimitiveMouseKey')compactPrompt(views);
+ if(!expanded&&views.querySelector('.roster-row'))rosterSearch(views,make);
+ if(!expanded&&frame.mode!=='PrimitiveMouseKey'&&!views.querySelector('.table-panel'))mountInteractions(views,make);
+ if(!expanded&&frame.time<0&&frame.mode!=='PrimitiveMouseKey'&&!views.querySelector('.prompt-sticky-actions'))mobileIndex(views,make);
  container.replaceChildren(views);
 }
 
@@ -484,4 +475,79 @@ function interactionPanel(make,entries){
  };
  search.addEventListener('input',filter);search.addEventListener('search',filter);filter();
  details.append(summary,body);return details;
+}
+
+function mobileIndex(root,make){
+ if(!root||!make||!root.classList?.contains('sheet')||root.querySelector('.ui-index'))return;
+ const optRows=[...root.children].filter(el=>el.classList?.contains('row')&&el.classList.contains('options'));
+ const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
+ const allBtns=optRows.flatMap(r=>[...r.querySelectorAll('button.option[data-input]')]).filter(b=>norm(b.textContent));
+ if(allBtns.length<8&&!(allBtns.length>=5&&/词典|图鉴|设施|商店|委托|种族|属性/.test(root.textContent)))return;
+ if(root.querySelector('.color-ramp,.roster-row,.phone-page,.table-panel,.interact-panel'))return;
+ if(/委托受理|全部任务|新任务/.test(root.textContent)){
+   for(const r of optRows){
+     for(const span of r.querySelectorAll('span:not([data-face]):not(.illustration)')){
+       if(span.children.length)continue;
+       span.textContent=span.textContent.replace(/^[┃│\s]+|[┃│\s]+$/g,'').replace(/^－$/,'');
+       if(!span.textContent&&!span.closest('button'))span.remove();
+     }
+     r.classList.add('quest-line');
+   }
+   for(const r of root.querySelectorAll('.subhead,.row:not(.options)')){
+     if(!r.querySelector('button,.illustration')&&/^[\s─-╿－]+$/.test(r.textContent))r.remove();
+   }
+ }
+ const navRe=/(返回|戻る|取消|关闭|离开|退出|确定|确认|決定|决定|完成|提交|下一页|上一页|前页|后页|下页|上页|首页|末页|前へ|次へ|翻页|\b(?:back|return|cancel|close|done|ok|confirm|next|prev|previous)\b|[△▽◁▷◀▶◄►←→‹›«»])/i;
+ const rowsData=optRows.map(row=>{
+  const btns=[...row.querySelectorAll('button.option[data-input]')].filter(b=>norm(b.textContent));
+  if(!btns.length)return null;
+  const single=btns.length===1;
+  const items=btns.map(btn=>{
+   const extras=[];
+   if(!single){
+    for(let s=btn.nextElementSibling;s&&s.tagName!=='BUTTON'&&!s.querySelector?.('button.option[data-input]');s=s.nextElementSibling)extras.push(s);
+   }
+   const label=norm(btn.textContent),nav=navRe.test(label);
+   const text=norm(single?row.textContent:label+' '+extras.map(x=>x.textContent).join(' ')).toLowerCase();
+   return{btn,extras,nav,text};
+  });
+  return{row,single,items,hasNav:items.some(i=>i.nav)};
+ }).filter(Boolean);
+ const filterItems=rowsData.flatMap(r=>r.items).filter(i=>!i.nav);
+ const total=filterItems.length;if(!total)return;
+ const bar=make('div','ui-index'),searchRow=make('div','ui-index-search'),actRow=make('div','ui-index-actions');
+ const input=make('input','ui-index-input'),clearBtn=make('button','ui-index-btn','清空');
+ const count=make('span','ui-index-count'),jumpBtn=make('button','ui-index-btn','直达操作');
+ input.type='search';input.autocomplete='off';input.placeholder='筛选本页选项';input.setAttribute('aria-label','快速搜索列表');
+ clearBtn.type='button';clearBtn.setAttribute('aria-label','清空搜索并重置');
+ jumpBtn.type='button';jumpBtn.setAttribute('aria-label','跳到底部操作按钮');
+ count.setAttribute('aria-live','polite');
+ searchRow.append(input,clearBtn);actRow.append(count,jumpBtn);bar.append(searchRow,actRow);
+ const foot=make('div','ui-index-foot'),topBtn=make('button','ui-index-btn','回到顶部');
+ topBtn.type='button';topBtn.setAttribute('aria-label','回到列表顶部');foot.append(topBtn);
+ root.insertBefore(bar,optRows[0]);root.append(foot);
+ const setVis=(el,show)=>{el.hidden=!show;el.classList.toggle('ui-index-hide',!show);};
+ const jumpTarget=[...rowsData].reverse().find(r=>r.hasNav)?.row||rowsData[rowsData.length-1]?.row||foot;
+ const apply=()=>{
+  const terms=norm(input.value).toLowerCase().split(' ').filter(Boolean);
+  let shown=0;
+  for(const rd of rowsData){
+   let rowShown=0;
+   for(const it of rd.items){
+    const hit=!terms.length||it.nav||terms.every(t=>it.text.includes(t));
+    if(!it.nav&&hit)shown++;
+    if(hit)rowShown++;
+    if(!rd.single){setVis(it.btn,hit);for(const ex of it.extras)setVis(ex,hit);}
+    else setVis(it.btn,true);
+   }
+   setVis(rd.row,!terms.length||rowShown>0);
+  }
+  const n=filterItems.length?shown:allBtns.length;
+  count.textContent=terms.length?(n?`匹配 ${n}/${total}`:`无匹配 0/${total}`):`共 ${total} 项`;
+ };
+ clearBtn.onclick=()=>{input.value='';apply();input.focus?.();};
+ jumpBtn.onclick=()=>(jumpTarget?.hidden?foot:jumpTarget)?.scrollIntoView?.({behavior:'smooth',block:'end'});
+ topBtn.onclick=()=>bar.scrollIntoView?.({behavior:'smooth',block:'start'});
+ input.addEventListener('input',apply);input.addEventListener('search',apply);
+ apply();
 }

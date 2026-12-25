@@ -65,11 +65,12 @@ function pagedList(parent,lines,ctx){
  page.append(list);parent.append(page);return true;
 }
 function mapPage(parent,lines,ctx){
- const start=lines.findIndex(l=>/^┌─{5,}┐$/.test(plain(joined(l))));
- const end=lines.findIndex((l,i)=>i>start&&/^└─{5,}┘$/.test(plain(joined(l))));
+ const start=lines.findIndex(l=>/^┌[─┬┰┯┳]{5,}[┐┬┰]$/.test(plain(joined(l))));
+ const end=lines.findIndex((l,i)=>i>start&&/^└[─┴┸┷┻]{5,}[┘┴┸]$/.test(plain(joined(l))));
  if(start<0||end-start<4||lines.slice(0,start).some(l=>l.parts.some(live)))return false;
  const cells=lines.slice(start,end+1);
- if(!cells.some(l=>l.parts.some(p=>p.face))||!cells.some(l=>l.parts.some(live)))return false;
+ const city=lines.slice(end+1).some(l=>joined(l).includes('切换地图'));
+ if(!city&&!cells.some(l=>l.parts.some(p=>p.face))||!cells.some(l=>l.parts.some(live)))return false;
  const {make,fonts}=ctx;
  const width=Math.max(...cells.flatMap(l=>l.parts).map(p=>p.x+p.w));
  if(!width||width>950)return false;
@@ -89,7 +90,13 @@ function mapPage(parent,lines,ctx){
    map.append(r);
  }
  map.style.setProperty('--map-unit',2000/width+'cqw');
- page.append(map,mapPicker(ctx,map));appendRows(page,lines.slice(end+1),ctx);
+ if(city){
+   const title=make('details','phone-fold city-plan');
+   title.append(make('summary','',plain(joined(lines[start-1]||{parts:[]}))+' · 查看地图'),map);
+   page.className='phone-page city-page';
+   page.append(title);
+ }else page.append(map,mapPicker(ctx,map));
+ appendRows(page,lines.slice(end+1),ctx);
  parent.append(page);return true;
 }
 export function phonePage(parent,lines,ctx){

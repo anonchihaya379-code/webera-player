@@ -4,7 +4,7 @@ import {showMedia,disconnect} from './media.js';
 import {installLanguage,loadLanguage,changeLanguage,clearLanguage,localize} from './language.js';
 import {render,releaseArt} from './render.js';
 const el=id=>document.getElementById(id);
-let game,worker,frame,grid=false,expanded=false,timer,busy=false,uncommitted,op=0;
+let game,worker,frame,expanded=false,timer,busy=false,uncommitted,op=0;
 const fonts=new Map();
 function clearFonts(){
  for(const {font} of fonts.values())document.fonts.delete(font);
@@ -214,12 +214,19 @@ function working(){
  },500);
 }
 function pause(){
+ const meter=el('timebar');meter.hidden=true;
+ for(const animation of meter.getAnimations())animation.cancel();
  if(timer)clearTimeout(timer);
  timer=0;
 }
 function schedule(){
  pause();
  if(!frame||busy||uncommitted||frame.state!=='WaitInput'||frame.time<0||document.hidden)return;
+ if(frame.time>=500){
+   const meter=el('timebar');
+   meter.hidden=false;
+   meter.animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],{duration:frame.time,fill:'forwards'});
+ }
  timer=setTimeout(()=>send('',null,true),Math.max(20,frame.time));
 }
 document.addEventListener('visibilitychange',schedule);
@@ -257,7 +264,7 @@ async function draw(scroll=true){
  const oldChoices=screen.querySelector('.choice-page');
  const previousTop=screen.scrollTop;
  const holder=document.createElement('div');
- await render(holder,grid?f:localize(f),game,send,{grid,expanded,fonts});
+ await render(holder,localize(f),game,send,{expanded,fonts});
  if(op!==serial||!worker)return;
  screen.replaceChildren(...holder.children);
  const board=screen.querySelector('.table-active');
@@ -277,7 +284,7 @@ async function draw(scroll=true){
  }
  if(scroll){
    screen.scrollTop=repeat||previousProfile&&mobile?.dataset.profile===previousProfile?previousTop:board||mobile?0:screen.scrollHeight;
-   if(!grid)screen.scrollLeft=0;
+   screen.scrollLeft=0;
    const options=screen.querySelectorAll('button.option');
    const prompt=screen.querySelector('.table-pending .field-menu>.row.options');
    const card=screen.querySelector('.prompt-card-art');
@@ -286,15 +293,17 @@ async function draw(scroll=true){
    }else if(prompt){
     const offset=prompt.getBoundingClientRect().top-screen.getBoundingClientRect().top;
     if(offset<60)screen.scrollTop+=offset-60;
-   }else if(!board&&!mobile&&!grid&&!expanded&&options.length>=6){
-    const first=options[0].getBoundingClientRect().top-screen.getBoundingClientRect().top;
+   }else if(!board&&!mobile&&!expanded&&options.length>=6){
+    const first=(screen.querySelector('.ui-index')||options[0]).getBoundingClientRect().top-screen.getBoundingClientRect().top;
     if(first<0)screen.scrollTop+=first-68;
    }
  }
 
+ el('talkOpen').hidden=f.state!=='WaitInput'||f.time>=0||f.mode==='PrimitiveMouseKey';
  const numeric=['IntButton','IntValue'].includes(f.mode);
  const field=['IntValue','StrValue','AnyValue'].includes(f.mode);
  el('answer').hidden=!field;
+ el('answer').enterKeyHint='done';
  el('answer').inputMode=numeric?'numeric':'text';el('answer').value=f.prefill||'';
  el('answer').placeholder=numeric?'输入选项编号':'输入文字';
  el('controls').hidden=f.state!=='WaitInput'||f.mode==='Void'||f.mode.endsWith('Button')||f.mode==='PrimitiveMouseKey';
@@ -313,13 +322,12 @@ function showLanguage(on){
  const toggle=el('language');
  toggle.textContent=on?'中文':'原文';
  toggle.setAttribute('aria-label',on?'已启用中文，点按查看原文':'已显示原文，点按切换中文');
- toggle.setAttribute('aria-pressed',String(on));toggle.hidden=grid;
+ toggle.setAttribute('aria-pressed',String(on));toggle.hidden=false;
 }
 el('language').onclick=run(async()=>{
  if(busy||!game||!worker)return;
  showLanguage(await changeLanguage(game));await draw(false);
 });
-el('layout').onclick=run(async()=>{grid=!grid;el('language').hidden=grid;el('layout').textContent=grid?'手机排版':'原排版';await draw()});
 el('history').onclick=run(async()=>{expanded=!expanded;el('history').textContent=expanded?'收起':'历史';await draw()});
 el('play').onclick=run(async()=>{
  if(!game||worker||busy||el('home').dataset.loaded!=='true')return;
@@ -366,7 +374,7 @@ el('back').onclick=run(async()=>{
  if(uncommitted){if(!busy)el('retry').click();return}
  if(busy&&!worker)return;
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
- op++;pause();clearWorking();releaseArt();clearFonts();clearLanguage();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
+ resetChat();op++;pause();clearWorking();releaseArt();clearFonts();clearLanguage();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
  el('play').hidden=true;el('home').hidden=el('help').hidden=false;el('running').hidden=true;
  el('running').classList.remove('playing-table');
@@ -427,3 +435,151 @@ async function enableOffline(){
  }catch{label.textContent='离线未启用'}
 }
 if('serviceWorker' in navigator)enableOffline();
+
+// Optional chat is separate from the game worker. The model receives only
+// explicitly configured character notes, recent chat, and the typed message.
+const talk=el('talk'),prefs=el('talkConfig'),log=el('talkLog');
+let request=null,activeName='',historyRows=[],opening=0,consent='';
+const talkKey=name=>['chat-v1',game.id,name];
+const notifyChat=t=>el('talkStatus').textContent=t;
+function renderChat(){
+ log.replaceChildren();
+ for(const {role,content} of historyRows){
+   const p=document.createElement('p');
+   p.className=role==='assistant'?'theirs':'mine';p.textContent=content;log.append(p);
+ }
+ el('talkTitle').textContent=activeName||'角色对话';
+ log.scrollTop=log.scrollHeight;
+}
+function resetChat(){
+ opening++;request?.abort();talk.close();
+ activeName='';historyRows=[];consent='';
+ for(const id of ['talkUrl','talkModel','talkKey','talkName','talkText','talkPersona','talkMemory'])el(id).value='';
+ renderChat();
+}
+async function selectRole(name){
+ el('talkNext').hidden=true;
+ const turn=++opening;
+ const data=name?await db.preference(talkKey(name)):null;
+ if(turn!==opening)return;
+ activeName=name;
+ el('talkName').value=name;
+ el('talkText').placeholder=name?'给'+name+'发消息…':'输入想说的话…';
+ el('talkPersona').value=data?.persona||'';
+ el('talkMemory').value=data?.memory||'';
+ el('talkText').value='';
+ historyRows=data?.messages||[];renderChat();
+}
+async function openChat(){
+ if(!game||request||busy||!frame||frame.time>=0||frame.mode==='PrimitiveMouseKey')return;
+ el('talkNext').hidden=true;
+ el('talkSuggest').checked=false;
+ el('talkHint').hidden=!el('screen').querySelector('.interact-available');
+ const turn=++opening;
+ const config=await db.preference(['chat-settings',game.id])||{};
+ if(turn!==opening)return;
+ const found=[...el('screen').querySelectorAll('.roster-row strong,.profile .room-summary strong')].map(n=>n.textContent.trim()).filter(Boolean);
+ el('talkNames').replaceChildren(...[...new Set([...found,...(config.names||[])])].map(n=>new Option(n,n)));
+ if(!el('talkUrl').value){el('talkUrl').value=config.url||'';el('talkModel').value=config.model||''}
+ const name=found.length===1?found[0]:activeName||config.last||'';
+ if(!activeName||name!==activeName)await selectRole(name);
+ if(!worker)return;
+ prefs.open=!activeName||!el('talkUrl').value||!el('talkModel').value;
+ notifyChat('独立对话，不改变游戏数值。只在你点击发送并确认后联网。');
+ talk.showModal();log.scrollTop=log.scrollHeight;
+}
+el('talkOpen').onclick=()=>openChat().catch(()=>problem('无法读取本机对话资料。'));
+el('talkClose').onclick=()=>talk.close();
+talk.onclose=()=>request?.abort();
+el('talkAbort').onclick=()=>request?.abort();
+el('talkName').onchange=()=>selectRole(el('talkName').value.trim()).catch(()=>notifyChat('读取资料失败。'));
+el('talkUrl').oninput=()=>{el('talkKey').value='';consent=''};
+el('forgetKey').onclick=()=>{el('talkKey').value='';consent='';notifyChat('已清除当前密钥。')};
+function endpoint(){
+ const raw=el('talkUrl').value.trim();
+ if(!raw)return '';
+ const u=new URL(raw);
+ if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();
+ return u.href;
+}
+async function saveChat(rows=historyRows,remove=false){
+ const key=['chat-settings',game.id],name=activeName,record=talkKey(name);
+ const prev=await db.preference(key);
+ if(name!==activeName||key[1]!==game?.id)throw Error();
+ const names=(prev?.names||[]).filter(n=>n!==activeName);
+ if(!remove)names.unshift(activeName);
+ const config=remove?{...prev,last:'',names}:{url:endpoint(),model:el('talkModel').value.trim(),last:activeName,names};
+ const data=remove?null:{persona:el('talkPersona').value,memory:el('talkMemory').value,messages:rows};
+ await db.setPreferences([[key,config],[record,data]]);
+}
+function readyRole(){
+ if(!activeName||activeName!==el('talkName').value.trim()){
+   prefs.open=true;notifyChat('先选定角色并等待资料载入。');return false;
+ }
+ return true;
+}
+el('talkSave').onclick=async()=>{
+ if(!readyRole())return;
+ try{await saveChat();prefs.open=false;notifyChat('资料已保存在本机，密钥不会写入存档。')}
+ catch{notifyChat('保存失败，请检查 HTTPS 地址和本机空间。')}
+};
+el('talkErase').onclick=async()=>{
+ if(!readyRole()||!confirm('删除本机「'+activeName+'」的资料和聊天记录？'))return;
+ try{await saveChat([],true);await selectRole('');notifyChat('已清除本机角色资料。')}
+ catch{notifyChat('清除失败。')}
+};
+el('talkForm').onsubmit=async e=>{
+ e.preventDefault();
+ const text=el('talkText').value.trim(),model=el('talkModel').value.trim();
+ if(request||!text||!readyRole())return;
+ let url;
+ try{url=endpoint()}catch{}
+ if(!url||!model){prefs.open=true;notifyChat('请填写模型和完整 HTTPS 地址，不要在网址中放密钥或参数。');return}
+ const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
+ const names=actions.map(b=>b.querySelector('.interact-name').textContent);
+ const approval=url+(names.length?'|actions':'|chat');
+ if(consent!==approval){
+   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
+   consent=approval;
+ }
+ el('talkNext').hidden=true;
+ const ctrl=request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),60000);
+ const lock=on=>{
+   for(const node of talk.querySelectorAll('input,textarea,button:not(#talkAbort):not(#talkClose)'))node.disabled=on;
+   el('talkAbort').hidden=!on;
+ };
+ lock(true);prefs.open=false;notifyChat('正在等待回复…');
+ try{
+   const key=el('talkKey').value.trim();
+   const headers={'Content-Type':'application/json'};
+   if(key)headers.Authorization='Bearer '+key;
+   const user={role:'user',content:text};
+   const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
+   if(names.length)system.content+='\n可用互动：'+JSON.stringify(names)+'。可在回复末尾另起一行用【建议：互动名称】推荐一项，名称必须完全一致。没有合适选项时省略。';
+   const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers,
+     body:JSON.stringify({model,messages:[system,...historyRows.slice(-12),user],stream:false})});
+   if(!r.ok){notifyChat('接口返回 HTTP '+r.status+'，请核对设置。');return}
+   const answer=(await r.json()).choices?.[0]?.message?.content;
+   if(typeof answer!=='string'||!answer.trim()||answer.length>30000){notifyChat('接口未返回可用的文字回复。');return}
+   if(ctrl.signal.aborted||request!==ctrl)return;
+   let reply=answer.trim();
+   const match=reply.match(/(?:^|\n)【建议：([^】\n]{1,48})】$/);
+   const idx=match?names.indexOf(match[1]):-1;
+   if(idx>=0){
+     const target=actions[idx],name=names[idx],next=el('talkNext');
+     reply=reply.slice(0,match.index).trim()||'我建议'+name+'。';
+     next.textContent='建议 · '+name+' ›';next.hidden=false;
+     next.onclick=()=>{
+       if(request||busy||!target.isConnected||target.disabled||!el('screen').contains(target))return;
+       if(confirm('现在执行游戏中的「'+name+'」？')){
+         talk.close();target.click();
+       }
+     };
+   }
+   historyRows=[...historyRows,user,{role:'assistant',content:reply}].slice(-100);
+   el('talkText').value='';renderChat();
+   try{await saveChat();notifyChat('已保存最近 100 条以内的对话 · '+new URL(url).hostname)}
+   catch{notifyChat('回复仅在本次运行可见，本机保存失败。')}
+ }catch{notifyChat(ctrl.signal.aborted?'已停止或超时。':'连接失败，请检查网络、地址和接口跨域设置。')}
+ finally{clearTimeout(timeout);request=null;lock(false)}
+};
