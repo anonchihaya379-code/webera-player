@@ -1,5 +1,5 @@
 import {dictionary} from './phrases.js';
-import {current,preference,setPreference} from './library.js';
+import {current,preference,setPreference,setPreferences} from './library.js';
 
 // A language pack contains only pairs of display strings. No script, resource,
 // input value or save is changed. Switches are local to one installed title.
@@ -16,7 +16,7 @@ const basic=new Map(Object.entries({
  'ポイント':'点数','アイテム':'道具','イベント':'事件','ステータス':'状态',
  'PLAYER TURN':'我方回合','OPPOSER TURN':'对手回合','SAVE':'存档','LOAD':'读档','OPTION':'设置'
 }));
-const japanese=/[ぁ-ゖァ-ヺ]/;
+const japanese=/[ぁ-ゖァ-ヺｦ-ﾟ]/;
 const shortcut=/^(\s*(?:\[\s*-?\d+\s*\]\s*[-－]?\s*|[①-⑳][：:]?\s*|[•＊◇★●○※]+\s*)?)(.*?)(\s*)$/s;
 let phrases=dictionary([]),enabled=true;
 export async function installLanguage(file){
@@ -30,14 +30,29 @@ export async function installLanguage(file){
     !items.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(t=>typeof t==='string'&&t.trim()&&t.length<=1400))){
    throw Error('语言包格式或内容不正确。');
  }
- await setPreference(['language',game.id],items);
- await setPreference(['language-count',game.id],items.length);
- await setPreference(['language-on',game.id],true);
+ const labels=data.labels===undefined?[]:data.labels;
+ if(!Array.isArray(labels)||labels.length>items.length||
+    labels.some(k=>typeof k!=='string'||!k.trim()||k.length>128||/〈[1-5]〉/.test(k))){
+   throw Error('语言包中的名称列表格式不正确。');
+ }
+ if(labels.length){
+   const wanted=new Set(labels);
+   if(wanted.size!==labels.length)throw Error('语言包中的名称重复。');
+   for(const [key] of items)wanted.delete(key);
+   if(wanted.size)throw Error('语言包缺少名称对应的译文。');
+ }
+ await setPreferences([
+   [['language',game.id],items],
+   [['language-labels',game.id],labels],
+   [['language-count',game.id],items.length],
+   [['language-on',game.id],true]
+ ]);
  return items.length;
 }
 export async function loadLanguage(game){
  const items=await preference(['language',game.id]);
- phrases=dictionary(items||[]);
+ const labels=items&&await preference(['language-labels',game.id]);
+ phrases=dictionary(items||[],labels||[]);
  enabled=(await preference(['language-on',game.id]))!==false;
  return enabled;
 }
@@ -47,9 +62,10 @@ export async function changeLanguage(game){
  return enabled=!enabled;
 }
 function translation(t){
- if(!t||!/[ぁ-ヺ\u3400-\u9fff]|SAVE|LOAD|OPTION/.test(t))return t;
+ if(!t||!/[ぁ-ヺｦ-ﾟ\u3400-\u9fffA-Za-z]/.test(t))return t;
  const [,prefix,body,tail]=t.match(shortcut);
  const source=body.replace(/[\s━─―—]+/g,' ').trim();
+ if(/^(?:作者|原作者|制作者)[:：]/.test(source))return t;
  let target=phrases(source)||basic.get(source);
  if(!target&&/^[【\[「『“].+[】\]」』”]$/.test(source)){
    const inner=source.slice(1,-1).trim();
@@ -57,6 +73,8 @@ function translation(t){
    if(result)target=source[0]+result+source.slice(-1);
  }
  if(target)return prefix+target+tail;
+ const labeled=phrases.label(body);
+ if(labeled!==body)return prefix+labeled+tail;
  // Built-in terms cover common interface labels only. Untranslated sentences
  // keep their original wording rather than being partially reassembled.
  if(source.length<42&&(/[ぁ-ヺ]|現设置|文字色決定|元気丁寧|切替|並替/.test(source))&&(!/[。？！「」]/.test(source)||/\[[^\]]+\]/.test(source))){

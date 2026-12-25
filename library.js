@@ -105,6 +105,10 @@ export async function header(file){
 }
 export const preference=key=>get('meta',key);
 export const setPreference=(key,value)=>put('meta',key,value);
+// Update related preferences together so quota errors leave the previous set intact.
+export const setPreferences=entries=>tx('meta',true,s=>{
+  for(const [key,value] of entries)s.put(value,key);
+});
 export const catalog=meta=>get('meta',['media',meta.id]);
 export async function verify(data,expected){
  if(!crypto.subtle)throw Error('校验文件需要 HTTPS 或本机预览网址。');

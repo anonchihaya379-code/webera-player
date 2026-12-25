@@ -42,23 +42,25 @@ export function renderBoard(parent,lines,visible,{make,send,tasks,fonts,row}){
  function player(n){
    const side=n?'对手':'我方',bar=make('div','field-player '+(n?'away':'home'));
    const inputs=middle.filter(l=>l.parts.some(live)).map(l=>l.parts.filter(live)[n]);
-   const name=stats[0][n]||side;
-   const info=control(inputs[0],'field-name',null,side+' · '+name);
+   const name=stats[0][n]||'';
+   const generic=n?/^(opposer|opponent|对手|对方)$/i:/^(player|master|我方|你)$/i;
+   const label=name&&!generic.test(name)?side+' · '+name:side;
+   const info=control(inputs[0],'field-name',null,label);
    picture(info,art[2]?.[n]);
-   info.append(make('span','field-label',side+' · '+name));
+   info.append(make('span','field-label',label));
    const score=stats[1],life=score[n?score.length-1:0];
    const points=control(inputs[1],'field-life','LP '+(life.match(/[\d+-]+$/)?.[0]||life),life);
    const status=stats[2],counters=status[n?status.length-1:0];
    const amounts=Array.from(counters.matchAll(/[:：]\s*(\d+)/g),m=>m[1]);
    const rack=make('div','field-counts');
-   const kinds=['牌','手','墓','除'];
+   const kinds=['卡组','手卡','墓地','除外'];
    amounts.forEach((v,i)=>{
      const item=make('span','',kinds[i]||'');
      item.append(make('b','',v));rack.append(item);
    });
    bar.append(info,points,rack);field.append(bar);
-   extra.append(make('strong','field-title',side+' · '+name+'　'+life));
-   if(amounts.length)extra.append(make('div','field-note',amounts.map((v,i)=>(['卡组','手卡','墓地','除外'][i]||'')+' '+v).join('　')));
+   extra.append(make('strong','field-title',label+'　'+life));
+   if(amounts.length)extra.append(make('div','field-note',amounts.map((v,i)=>(kinds[i]||'')+' '+v).join('　')));
  }
  function lane(n){
    const back=n===0||n===3,side=n<2?'对手':'我方',area=back?'魔陷':'怪兽';
