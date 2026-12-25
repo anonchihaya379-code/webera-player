@@ -1,7 +1,7 @@
 import {dictionary} from './phrases.js';
 import {current,preference,setPreference,setPreferences} from './library.js';
 
-// A language pack contains only pairs of display strings. No script, resource,
+// A pack can include optional plain-text help for existing menu actions. No script, resource,
 // input value or save is changed. Switches are local to one installed title.
 const basic=new Map(Object.entries({
  'ソート':'排序','並替':'排序','並び替え':'排序','キーワード検索':'关键词搜索','検索':'搜索',
@@ -18,6 +18,18 @@ const basic=new Map(Object.entries({
 }));
 const japanese=/[ぁ-ゖァ-ヺｦ-ﾟ]/;
 const shortcut=/^(\s*(?:\[\s*-?\d+\s*\]\s*[-－]?\s*|[①-⑳][：:]?\s*|[•＊◇★●○※]+\s*)?)(.*?)(\s*)$/s;
+let guide=[];
+export function interactions(){return guide}
+function validatedGuide(rows=[]){
+ const ids=new Set();
+ if(!Array.isArray(rows)||rows.length>200)throw Error('互动说明格式不正确');
+ for(const row of rows){
+   if(!Array.isArray(row)||row.length!==4||row.some((v,i)=>typeof v!=='string'||!v.trim()||v.length>[24,8,48,256][i])||
+      !/^\d+$/.test(row[1])||ids.has(row[1]))throw Error('互动说明格式不正确');
+   ids.add(row[1]);
+ }
+ return rows;
+}
 let phrases=dictionary([]),enabled=true;
 export async function installLanguage(file){
  const game=await current();
@@ -43,6 +55,7 @@ export async function installLanguage(file){
  }
  await setPreferences([
    [['language',game.id],items],
+   [['interaction-guide',game.id],validatedGuide(data.interactions)],
    [['language-labels',game.id],labels],
    [['language-count',game.id],items.length],
    [['language-on',game.id],true]
@@ -52,11 +65,12 @@ export async function installLanguage(file){
 export async function loadLanguage(game){
  const items=await preference(['language',game.id]);
  const labels=items&&await preference(['language-labels',game.id]);
+ guide=items?validatedGuide(await preference(['interaction-guide',game.id])||[]):[];
  phrases=dictionary(items||[],labels||[]);
  enabled=(await preference(['language-on',game.id]))!==false;
  return enabled;
 }
-export function clearLanguage(){phrases=dictionary([])}
+export function clearLanguage(){guide=[];phrases=dictionary([])}
 export async function changeLanguage(game){
  await setPreference(['language-on',game.id],!enabled);
  return enabled=!enabled;

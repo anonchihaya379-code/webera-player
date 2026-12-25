@@ -53,8 +53,9 @@ async function library(){
  el('saves').hidden=false;
  el('importText').textContent='导入游戏、图片或语言包';
  const strings=await db.preference(['language-count',game.id]);
+ const guideCount=strings&&(await db.preference(['interaction-guide',game.id]))?.length;
  el('languageStatus').hidden=!strings;
- el('languageStatus').textContent=strings?'已装本机语言包 · '+strings.toLocaleString()+' 条译文':'';el('loadLabel').classList.remove('primary');
+ el('languageStatus').textContent=strings?'已装本机语言包 · '+strings.toLocaleString()+' 条译文'+(guideCount?' · '+guideCount+' 项互动':''):'';el('loadLabel').classList.remove('primary');
  const installed=(await db.preference(['faces',game.id]))?.length||0;
  el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':(installed?'已装 '+installed+' 个本机字体。':'使用本机资源。')+'导入配套图片分卷可补全缺少的图片。';
  await listSaves();await showMedia(game,status,run);

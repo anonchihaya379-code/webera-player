@@ -358,3 +358,49 @@
 .sheet .prompt-sticky-actions button.option{flex:1 1 0;min-width:0}
 .sheet .row.options.prompt-sticky-actions button.option{padding:5px 3px;font-size:13px}
 .sheet .prompt-sticky-actions .shortcut{display:none}
+
+.roster-search{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.roster-search-input{box-sizing:border-box;flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1px solid var(--line,#46616b);border-radius:10px;background:var(--deep,#102028);color:inherit;font:16px/1.3 system-ui,sans-serif}
+.roster-search-count{flex:none;font:12px/1.2 system-ui,sans-serif;color:var(--dim,#9cb4be);white-space:nowrap;font-variant-numeric:tabular-nums}
+.roster-search-hide{display:none!important}
+.roster-search-arrows{display:flex;justify-content:flex-end}
+.roster-search-arrows button{min-width:44px;min-height:44px}
+
+.interact-panel{box-sizing:border-box;margin:8px 0;border:1px solid var(--line,#35505e);border-radius:12px;background:var(--deep,#102028);color:#e4eff2;font:14px/1.4 system-ui,-apple-system,sans-serif;max-width:100%}
+.interact-panel *,.interact-panel *::before,.interact-panel *::after{box-sizing:border-box}
+.interact-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:10px 12px;cursor:pointer;list-style:none;font-weight:600;color:var(--gold,#f2cc8f);user-select:none}
+.interact-summary::-webkit-details-marker{display:none}
+.interact-total{font:600 12px/1.2 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#1e3642;color:#a8e6d5;font-variant-numeric:tabular-nums;white-space:nowrap}
+.interact-panel[open] .interact-summary{border-bottom:1px solid var(--line,#35505e)}
+.interact-body{padding:8px 10px 10px}
+.interact-toolbar{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.interact-search{flex:1;min-width:0;min-height:40px;padding:6px 10px;border:1px solid #3f5d6b;border-radius:9px;background:#0b161c;color:#eaf4f7;font:16px/1.3 system-ui,sans-serif}
+.interact-count{flex:none;font-size:11px;color:var(--dim,#9bb3bd);white-space:nowrap;font-variant-numeric:tabular-nums}
+.interact-group+.interact-group{margin-top:10px}
+.interact-heading{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#8cc8d8}
+.interact-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.interact-item{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:44px;padding:8px 10px;border-radius:10px;text-align:left;overflow-wrap:anywhere;font:inherit}
+.interact-available{border:1px solid #4e7d78;background:#1b383e;color:#f3faf9;cursor:pointer;touch-action:manipulation}
+.interact-available:active{background:#264c52}
+.interact-unavailable{border:1px dashed #3d525c;background:#122129;color:#a0b2ba;cursor:default}
+.interact-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.interact-name{font-size:14px;font-weight:600;min-width:0}
+.interact-badge{flex:none;font-size:11px;line-height:1.2;padding:2px 6px;border-radius:6px;background:#263740;color:#d6b09c;white-space:nowrap}
+.interact-rule{display:block;font-size:12px;line-height:1.35;color:#9eb5bf}
+.interact-empty{margin:8px 0 2px;text-align:center;font-size:12px;color:#8fa5af}
+.interact-hide{display:none!important}
+@media(max-width:340px){.interact-body{padding:6px 8px 8px}.interact-toolbar{flex-wrap:wrap}.interact-search{flex:1 1 100%}.interact-count{margin-left:auto}.interact-item{padding:7px 8px}}
+
+.interact-title:before{content:'▸ ';color:var(--gold)}
+.interact-panel[open] .interact-title:before{content:'▾ '}
+.interact-total:before{content:'可用 '}
+.interact-note{font:13px/1.5 system-ui;color:#bfd1da;margin:0 0 10px}
+.interact-available .interact-badge{color:#9ae6cb}
+.interact-rule{font-size:13px;line-height:1.5;color:#bed1d9}
+.interact-panel[open] .interact-body{max-height:55vh;max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:640px){.interact-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.interact-toolbar{position:sticky;top:0;z-index:1;background:#11232d;padding:4px 0}
+.interact-search{min-height:44px}
+.interact-rule{line-height:1.5}
+@media(max-height:480px){.interact-panel[open] .interact-body{max-height:none}.interact-toolbar{position:static}}

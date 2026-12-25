@@ -1,3 +1,4 @@
+import {interactions} from './language.js';
 import {compactStatus,rosterRow} from './dashboard.js';
 import {phonePage} from './phone.js';
 import {renderBoard} from './board.js';
@@ -335,6 +336,8 @@ export async function render(container,frame,meta,send,{grid=false,expanded=fals
  stop();
  await paintQueue(tasks,meta,expanded||tasks.length>5||usesNetwork());
  if(!grid&&!expanded&&frame.mode!=='PrimitiveMouseKey')compactPrompt(views);
+ if(!grid&&!expanded&&views.querySelector('.roster-row'))rosterSearch(views,make);
+ if(!grid&&!expanded&&frame.mode!=='PrimitiveMouseKey'&&!views.querySelector('.table-panel'))mountInteractions(views,make);
  container.replaceChildren(views);
 }
 
@@ -372,4 +375,113 @@ function compactPrompt(root) {
       break;
     }
   }
+}
+
+function rosterSearch(root,make){
+ if(!root||!make||root.querySelector('.roster-search'))return;
+ const rows=[...root.children].filter(el=>el.classList?.contains('roster-row'));
+ if(rows.length<3)return;
+ const groups=rows.map(row=>{
+  const btns=[...row.querySelectorAll('button')];
+  const isArrow=b=>!b.querySelector('strong');
+  const arrows=btns.filter(isArrow);
+  const items=btns.filter((b,i)=>!isArrow(b,i)).map(el=>({el,text:(el.textContent||'').replace(/\s+/g,' ').trim().toLowerCase()}));
+  return{row,arrows,items};
+ });
+ const total=groups.reduce((n,g)=>n+g.items.length,0);
+ if(!total)return;
+ const bar=make('div','roster-search'),input=make('input','roster-search-input'),count=make('span','roster-search-count');
+ input.type='search';input.autocomplete='off';input.placeholder='本页姓名、编号或属性';input.setAttribute('aria-label','搜索当前页');
+ count.setAttribute('aria-live','polite');bar.append(input,count);root.insertBefore(bar,rows[0]);
+ const apply=()=>{
+  const terms=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let shown=0;
+  for(const {row,arrows,items} of groups){
+   let rowShown=0;
+   for(const {el,text} of items){
+    const hit=!terms.length||terms.every(t=>text.includes(t));
+    el.hidden=!hit;el.classList.toggle('roster-search-hide',!hit);
+    if(hit){rowShown++;shown++;}
+   }
+   const hideRow=!!(terms.length&&!rowShown&&!arrows.length);
+   row.hidden=hideRow;row.classList.toggle('roster-search-hide',hideRow);
+   row.classList.toggle('roster-search-arrows',!!(terms.length&&!rowShown&&arrows.length));
+  }
+  count.textContent=terms.length?(shown?`匹配 ${shown}/${total}`:`无匹配 0/${total}`):`共 ${total} 项`;
+ };
+ input.addEventListener('input',apply);input.addEventListener('search',apply);apply();
+}
+
+
+// Only point to visible game choices whose numeric key AND name agree.
+// A guide cannot create inputs, override dispatch, or supply executable text.
+function mountInteractions(root,make){
+ const rules=interactions();
+ if(!rules.length)return;
+ const room=root.querySelector('.room');
+ const buttons=[...(room||root).querySelectorAll('button[data-input]')].filter(b=>!b.closest('details,[hidden]'));
+ const entries=rules.map(([group,id,name,rule])=>{
+   const button=buttons.find(b=>{
+     if(b.dataset.input!==id)return false;
+     const text=(b.querySelector('.caption')||b).textContent.replace(/\s+/g,'')
+       .replace(/^\[\d+\][-－]?|\[\d+\]$/g,'');
+     return text===name;
+   });
+   return {group,name,rule,button};
+ });
+ if(!room&&entries.filter(e=>e.button).length<2)return;
+ const panel=interactionPanel(make,entries);
+ if(room)room.querySelector('.gauges').after(panel);
+ else{
+   const first=buttons.find(b=>entries.some(e=>e.button===b));
+   const row=first.closest('.row,.room-actions');
+   if(row)row.before(panel);
+ }
+}
+function interactionPanel(make,entries){
+ const list=Array.isArray(entries)?entries.filter(Boolean):[],total=list.length;
+ const isAvail=e=>Boolean(e.button&&!e.button.disabled);
+ const available=list.filter(isAvail).length;
+ const details=make('details','interact-panel');
+ const summary=make('summary','interact-summary');
+ summary.append(make('span','interact-title','角色互动'),make('span','interact-total',`${available}/${total}`));
+ const body=make('div','interact-body'),toolbar=make('div','interact-toolbar');
+ const search=make('input','interact-search'),count=make('span','interact-count');
+ search.type='search';search.autocomplete='off';search.placeholder='筛选互动 / 组别 / 条件';search.setAttribute('aria-label','筛选角色互动');
+ count.setAttribute('aria-live','polite');toolbar.append(search,count);body.append(toolbar,make('p','interact-note','可用项直接执行当前菜单指令。灰色项列出主要条件，也可能因菜单收起而暂不可用。时间均为游戏内时间。'));
+ const groups=new Map();
+ for(const e of list){
+  const k=String(e.group||'').trim()||'其他';
+  if(!groups.has(k))groups.set(k,[]);
+  groups.get(k).push(e);
+ }
+ const groupNodes=[];
+ for(const [gn,items] of groups){
+  const sec=make('div','interact-group'),wrap=make('div','interact-list'),rows=[];
+  sec.append(make('h4','interact-heading',gn));
+  for(const e of items){
+   const name=String(e.name||'').trim()||'未命名互动',rule=String(e.rule||'').trim(),avail=isAvail(e),orig=e.button;
+   const node=make(avail?'button':'div',`interact-item ${avail?'interact-available':'interact-unavailable'}`);
+   if(avail){node.type='button';node.onclick=()=>orig.click();}else node.setAttribute('aria-disabled','true');
+   const top=make('span','interact-top');top.append(make('span','interact-name',name));
+   top.append(make('span','interact-badge',avail?'可执行 ›':'暂不可用'));
+   node.append(top);if(rule)node.append(make('small','interact-rule',rule));
+   wrap.append(node);rows.push({node,text:`${gn} ${name} ${rule} ${avail?'可用':'暂不可用'}`.toLowerCase()});
+  }
+  sec.append(wrap);body.append(sec);groupNodes.push({sec,rows});
+ }
+ const empty=make('p','interact-empty',total?'未找到匹配的互动项':'暂无互动项');body.append(empty);
+ const filter=()=>{
+  body.scrollTop=0;
+  const terms=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);let shown=0;
+  for(const g of groupNodes){
+   let gs=0;
+   for(const r of g.rows){const h=!terms.length||terms.every(t=>t==='可用'?r.node.tagName==='BUTTON':r.text.includes(t));r.node.hidden=!h;r.node.classList.toggle('interact-hide',!h);if(h){gs++;shown++;}}
+   g.sec.hidden=!gs;g.sec.classList.toggle('interact-hide',!gs);
+  }
+  empty.hidden=shown>0;empty.classList.toggle('interact-hide',shown>0);
+  count.textContent=terms.length?`匹配 ${shown}/${total}`:`可用 ${available}/${total}`;
+ };
+ search.addEventListener('input',filter);search.addEventListener('search',filter);filter();
+ details.append(summary,body);return details;
 }
