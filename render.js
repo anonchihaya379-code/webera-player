@@ -78,12 +78,29 @@ async function masked(ctx,l,meta,alive){
     ctx.putImageData(result,left,top);
  }finally{temp.width=1;temp.height=1}
 }
+function paintPixels(ctx,l){
+ // One immutable 64 x 64 RGBA tile per batch of script pixel writes.
+ const tmp=make('canvas'),side=64,bytes=atob(l.value);
+ if(bytes.length!==side*side*4)throw Error('图像数据错误');
+ tmp.width=tmp.height=side;
+ try{
+    const g=tmp.getContext('2d');
+    if(!g)throw Error('图片内存不足');
+    const data=g.createImageData(side,side);
+    for(let i=0;i<bytes.length;i++)data.data[i]=bytes.charCodeAt(i);
+    g.putImageData(data,0,0);
+    ctx.save();
+    try{ctx.imageSmoothingEnabled=false;ctx.drawImage(tmp,...l.src,...l.dst)}
+    finally{ctx.restore()}
+ }finally{tmp.width=tmp.height=1}
+}
 async function paintLayers(ctx,layers,meta,alive){
  for(const l of layers){
    if(!alive())return;
    const [x,y,width,height]=l.dst;
    ctx.globalAlpha=Math.max(0,Math.min(1,l.alpha));
    if(l.kind==='masked')await masked(ctx,l,meta,alive);
+   else if(l.kind==='pixels')paintPixels(ctx,l);
    else if(l.kind==='image'){
      const img=await asset(meta,l.value);
      if(!alive())return;

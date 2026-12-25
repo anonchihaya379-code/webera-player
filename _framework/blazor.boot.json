@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "WebERA",
   "resources": {
-    "hash": "sha256-bGwEvLQJFzxg2P7pfbXVVrx4DOg8oHC8glEpg2ReG5Y=",
+    "hash": "sha256-mUXbih182GsK+4Qf3HMdq1MDVok2ciXCZkFK8UmIgoQ=",
     "jsModuleNative": {
       "dotnet.native.8.0.10.dj1xb9nt8y.js": "sha256-QVxMlY7ohmjgde/bZMA0dlWDAeuUP+tEfkiSdg4DFcE="
     },
@@ -66,14 +66,14 @@
       "System.Text.Encoding.CodePages.wasm": "sha256-46TT/+AEThtSwPadClErVWvMZYTMzLohRSpmxoyyFvs=",
       "System.Text.Encoding.Extensions.wasm": "sha256-YeH3v+kBT2JOrtHhi9MKCqkrYIKLUfTZqmr9ukUy0iM=",
       "System.Text.Encodings.Web.wasm": "sha256-UYhOrJJSqJDC7P9uB+0jvediLoY22erQ+yuqCIk4Xfo=",
-      "System.Text.Json.wasm": "sha256-NrA/OyyRYrhyaU7pkmLwBniu8MDmcSK4MUSC2C3ZqAU=",
+      "System.Text.Json.wasm": "sha256-4ByKJT7awQXdx/gaKjC2isplylW1Il404lzKl9PGMT8=",
       "System.Text.RegularExpressions.wasm": "sha256-NgdXZUNjMotrgtLosiG1szk/DtHZa0wzo8NczMXuabQ=",
       "System.Threading.Thread.wasm": "sha256-GVfX5luyFRTk1NyGywENbiVblwXJjQGMyDOAOV4yKp0=",
       "System.Threading.wasm": "sha256-XSjia/HgD3xT7PRMWu9+rwani+sf4hBy1GhzQZlYvBw=",
       "System.wasm": "sha256-sH9OCj7JF+EjOteWJIPR1TDeb2POsT3uyJpKHPmvz2A=",
       "System.Xml.ReaderWriter.wasm": "sha256-tVt70PLAIF98HVmKf4YjsBkva/5siTDFdHKAnsw4nUU=",
       "System.Xml.XPath.wasm": "sha256-leVoLecY7TUR6LDOxwVlZBF6Q2IoIWikhrtA3P1tcQo=",
-      "WebERA.Engine.wasm": "sha256-roMhxhBQAwOlNv66QDUAMAvpEKGWLNrsPd4yM32S3RE=",
+      "WebERA.Engine.wasm": "sha256-qseLoB6UjT3hpOtFDF32r5GcFjF1Op0niDNE4X0eoUo=",
       "WebERA.wasm": "sha256-lvTxVzG1CaTeFKC3AHDHsbElYDoGoW4brAMak/IMfWc="
     }
   },
