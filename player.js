@@ -308,6 +308,7 @@ async function draw(scroll=true){
    const chat=document.createElement('button');
    chat.type='button';chat.className='room-chat';chat.textContent='与'+companion.textContent+'对话';
    companion.parentElement.append(chat);
+   roomInvite(companion,screen);
  }
  const numeric=['IntButton','IntValue'].includes(f.mode);
  const field=['IntValue','StrValue','AnyValue'].includes(f.mode);
@@ -486,7 +487,51 @@ function renderChat(){
  el('talkTitle').textContent=activeName||'角色对话';
  log.scrollTop=log.scrollHeight;
 }
+// Offline invitations only use actions the current room already exposes.
+const invitations=new Map(),lastBond=new Map();
+function roomInvite(companion,screen){
+ const name=companion.textContent.trim();
+ const room=screen.querySelector('.room');
+ if(!room)return;
+ const rank=companion.parentElement.querySelector('.meter-note')?.textContent.trim();
+ const value=Number(rank?.match(/-?\d+$/)?.[0]);
+ if(Number.isFinite(value)){
+   const prior=lastBond.get(name);
+   const delta=prior?.revision===frame.revision&&prior.value===value?prior.delta:value-(prior?.value??value);
+   lastBond.set(name,{revision:frame.revision,value,delta});
+   if(delta)companion.parentElement.querySelector('.meter-note').append('（'+(delta>0?'+':'')+delta+'）');
+ }
+ const stamp=name+'|'+room.querySelector('.room-meta')?.textContent;
+ const state=invitations.get(name);
+ if(state?.stamp===stamp&&state.dismissed)return;
+ const lines={'泡茶':'要不要坐下来喝杯茶？','聊天':'能陪我聊一会儿吗？','玩会游戏':'一起玩会儿游戏吧？','决斗':'来一场练习决斗怎么样？'};
+ const list=[...room.querySelectorAll('.room-actions button')].filter(b=>Object.hasOwn(lines,b.textContent.trim())&&!b.disabled);
+ if(!list.length)return;
+ const i=state?.stamp===stamp?state.i:((state?.i??-1)+1)%list.length;
+ const target=list[i%list.length],label=target.textContent.trim();
+ invitations.set(name,{stamp,i});
+ const box=document.createElement('div');box.className='room-invite';
+ const title=document.createElement('span');title.textContent=name+'：'+lines[label];box.append(title);
+ for(const [text,accept] of [[label,true],['稍后',false]]){
+   const b=document.createElement('button');b.type='button';b.textContent=text;
+   b.onclick=()=>{
+     if(busy||!target.isConnected||target.disabled)return;
+     invitations.set(name,{stamp,i,dismissed:true});box.remove();
+     if(accept)target.click();
+   };
+   box.append(b);
+ }
+ companion.closest('.target-hero').after(box);
+}
+function showBond(){
+ const person=el('screen').querySelector('.target-info button[data-input="803"]');
+ const rank=person?.parentElement.querySelector('.meter-note')?.textContent.trim();
+ el('shareBond').checked=false;
+ el('bondPreview').textContent=person?.textContent.trim()===activeName&&rank?rank:'';
+ el('bondHint').hidden=!el('bondPreview').textContent;
+}
 function resetChat(){
+ invitations.clear();lastBond.clear();
  opening++;request?.abort();talk.close();
  activeName='';historyRows=[];consent='';
  for(const id of ['talkUrl','talkModel','talkKey','talkName','talkText','talkPersona','talkMemory'])el(id).value='';
@@ -497,7 +542,7 @@ async function selectRole(name){
  const turn=++opening;
  const data=name?await db.preference(talkKey(name)):null;
  if(turn!==opening)return;
- activeName=name;
+ activeName=name;showBond();
  el('talkName').value=name;
  el('talkText').placeholder=name?'给'+name+'发消息…':'输入想说的话…';
  el('talkPersona').value=data?.persona||'';
@@ -524,6 +569,7 @@ async function openChat(){
  const name=found.length===1?found[0]:activeName||config.last||'';
  if(!activeName||name!==activeName)await selectRole(name);
  if(!worker)return;
+ showBond();
  prefs.open=!activeName||!el('talkUrl').value||!el('talkModel').value;
  notifyChat('独立对话，不改变游戏数值。只在你点击发送并确认后联网。');
  talk.showModal();log.scrollTop=log.scrollHeight;
@@ -573,7 +619,8 @@ el('talkErase').onclick=async()=>{
 };
 el('talkForm').onsubmit=async e=>{
  e.preventDefault();
- const text=el('talkText').value.trim(),model=el('talkModel').value.trim();
+ const first=e.submitter===el('talkFirst');
+ const text=first?'请你先开口，主动发起一个和之前不同的话题或邀请。':el('talkText').value.trim(),model=el('talkModel').value.trim();
  if(request||!text||!readyRole())return;
  let url;
  try{url=endpoint()}catch{}
@@ -581,10 +628,11 @@ el('talkForm').onsubmit=async e=>{
  const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
  const names=actions.map(b=>b.querySelector('.interact-name').textContent);
  const scene=el('shareScene').checked?el('scenePreview').textContent:'';
- const free=el('freePlay').checked;
- const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'');
+ const free=first||el('freePlay').checked;
+ const bond=el('shareBond').checked?el('bondPreview').textContent:'';
+ const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'')+(bond?'|bond':'');
  if(consent!==approval){
-   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
+   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(bond?'、好感度':'')+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
    consent=approval;
  }
  el('talkNext').hidden=true;
@@ -601,6 +649,7 @@ el('talkForm').onsubmit=async e=>{
    const user={role:'user',content:text};
    const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
    if(free)system.content+='\n即兴角色互动。把我的输入当作尝试的行动或对白。结合记忆与场景，用动作、对话和一个主动提议推进情节。允许角色拒绝或提出自己的愿望，不替玩家行动。不要虚构已经发生的游戏结算。正文后另起一行给出两种不同的可选回应，格式【回应：第一句｜第二句】。有值得长期记住的新约定时再另写一行【记忆：一句话】。这两行放在任何游戏建议之前。';
+   if(bond)system.content+='\n当前游戏关系：'+bond+'。括号内是与上次见面相比的变化。用态度和措辞自然体现亲疏，不念出数字，不推断未确认的恋爱关系。';
    if(scene)system.content+='\n当前游戏场景（仅供参考）：'+JSON.stringify(scene);
    if(names.length)system.content+='\n可用互动：'+JSON.stringify(names)+'。可在回复末尾另起一行用【建议：互动名称】推荐一项，名称必须完全一致。没有合适选项时省略。';
    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers,
@@ -630,8 +679,9 @@ el('talkForm').onsubmit=async e=>{
        }
      };
    }
-   historyRows=[...historyRows,user,{role:'assistant',content:reply}].slice(-100);
-   el('talkText').value='';renderChat();
+   historyRows=[...historyRows,...(first?[]:[user]),{role:'assistant',content:reply}].slice(-100);
+   if(!first)el('talkText').value='';
+   renderChat();
    const addChoice=(caption,fn)=>{
      const b=document.createElement('button');b.type='button';b.textContent=caption;
      b.onclick=fn;log.append(b);

@@ -511,3 +511,11 @@
 
 #freeHint{font-size:13px;color:#9edbcc}
 #talkLog button{flex:none;min-height:44px;font-size:14px;text-align:left;overflow-wrap:anywhere;color:#a6dfd2}
+
+.room-invite{display:flex;align-items:center;gap:6px;padding:8px;margin:6px 0;border-radius:12px;background:#10363b;border:1px solid #2f5960}
+.room-invite span{flex:1;font:14px/1.45 system-ui;color:#d5f4eb;overflow-wrap:anywhere}
+.room-invite button{min-height:44px;font-size:13px;padding:6px 10px}
+.room-invite button:last-child{background:transparent;color:#a8bec6}
+#bondHint{font-size:13px;color:#ffdb99}
+#talkFirst{margin-right:auto;font-size:13px}
+#talkActions #talkFirst{background:#16364a;border-color:#365c70}
