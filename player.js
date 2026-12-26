@@ -476,6 +476,7 @@ if('serviceWorker' in navigator)enableOffline();
 // explicitly configured character notes, recent chat, and the typed message.
 const talk=el('talk'),prefs=el('talkConfig'),log=el('talkLog');
 let request=null,activeName='',historyRows=[],opening=0,consent='';
+const branchKey=name=>['chat-branch',game.id,name];
 const talkKey=name=>['chat-v1',game.id,name];
 const notifyChat=t=>el('talkStatus').textContent=t;
 function renderChat(){
@@ -483,6 +484,30 @@ function renderChat(){
  for(const {role,content} of historyRows){
    const p=document.createElement('p');
    p.className=role==='assistant'?'theirs':'mine';p.textContent=content;log.append(p);
+ }
+ const last=historyRows.at(-1);
+ if(activeName&&el('storyMode').value&&el('storyNote').value){
+   const recap=document.createElement('div');recap.className='story-note';
+   recap.textContent='剧情进度 · '+el('storyNote').value;
+   log.append(recap);
+ }
+ if(last?.role==='assistant'){
+   const options=last.options||[],memory=last.memory;
+   const addChoice=(caption,fn)=>{
+     const b=document.createElement('button');b.type='button';b.textContent=caption;
+     b.onclick=fn;log.append(b);
+   };
+   for(const choice of options.slice(0,3))addChoice(choice,()=>{
+     if(el('talkText').value&&!confirm('替换当前草稿？'))return;
+     el('talkText').value=choice;el('talkText').focus();
+   });
+   if(memory)addChoice('记住 · '+memory,async e=>{
+     if(request||!confirm('把这条内容加入该角色的长期记忆？'))return;
+     const field=el('talkMemory'),next=[field.value,memory].filter(Boolean).join('\n');
+     if(next.length>field.maxLength){notifyChat('记忆空间不足，请先整理。');return}
+     field.value=next;last.memory='';e.currentTarget.remove();
+     try{await saveChat();notifyChat('已加入长期记忆。')}catch{notifyChat('记忆未保存，请打开设置重试。')}
+   });
  }
  el('talkTitle').textContent=activeName||'角色对话';
  log.scrollTop=log.scrollHeight;
@@ -534,19 +559,26 @@ function resetChat(){
  invitations.clear();lastBond.clear();
  opening++;request?.abort();talk.close();
  activeName='';historyRows=[];consent='';
- for(const id of ['talkUrl','talkModel','talkKey','talkName','talkText','talkPersona','talkMemory'])el(id).value='';
+ for(const id of ['talkUrl','talkModel','talkKey','talkName','talkText','talkPersona','talkMemory','roleTone','storyMode','storyNote'])el(id).value='';
  renderChat();
 }
 async function selectRole(name){
  el('talkNext').hidden=true;
  const turn=++opening;
- const data=name?await db.preference(talkKey(name)):null;
+ const [data,branch]=name?await Promise.all([db.preference(talkKey(name)),db.preference(branchKey(name))]):[];
+ if(turn!==opening)return;
+ el('branchLoad').hidden=!branch;
+ el('branchLoad').textContent=branch?'回到存点 · '+new Date(branch.time).toLocaleString('zh-CN'):'回到剧情存点';
  if(turn!==opening)return;
  activeName=name;showBond();
  el('talkName').value=name;
  el('talkText').placeholder=name?'给'+name+'发消息…':'输入想说的话…';
  el('talkPersona').value=data?.persona||'';
  el('talkMemory').value=data?.memory||'';
+ el('roleTone').value=data?.tone||'';
+ el('storyMode').value=data?.story||'';
+ el('storyNote').value=data?.recap||'';
+ el('autoRemember').checked=data?.auto===true;
  el('talkText').value='';
  historyRows=data?.messages||[];renderChat();
 }
@@ -591,15 +623,17 @@ function endpoint(){
  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();
  return u.href;
 }
-async function saveChat(rows=historyRows,remove=false){
+async function saveChat(rows=historyRows,remove=false,checkpoint=false){
  const key=['chat-settings',game.id],name=activeName,record=talkKey(name);
  const prev=await db.preference(key);
  if(name!==activeName||key[1]!==game?.id)throw Error();
  const names=(prev?.names||[]).filter(n=>n!==activeName);
  if(!remove)names.unshift(activeName);
  const config=remove?{...prev,last:'',names}:{url:endpoint(),model:el('talkModel').value.trim(),last:activeName,names};
- const data=remove?null:{persona:el('talkPersona').value,memory:el('talkMemory').value,messages:rows};
- await db.setPreferences([[key,config],[record,data]]);
+ const data=remove?null:{tone:el('roleTone').value,story:el('storyMode').value,recap:el('storyNote').value,auto:el('autoRemember').checked,persona:el('talkPersona').value,memory:el('talkMemory').value,messages:rows};
+ const writes=[[key,config],[record,data]];
+ if(remove||checkpoint)writes.push([branchKey(name),remove?null:{data,time:Date.now()}]);
+ await db.setPreferences(writes);
 }
 function readyRole(){
  if(!activeName||activeName!==el('talkName').value.trim()){
@@ -607,13 +641,36 @@ function readyRole(){
  }
  return true;
 }
+el('branchSave').onclick=async()=>{
+ if(request||!readyRole()||(!el('branchLoad').hidden&&!confirm('覆盖这个角色上次保存的剧情存点？')))return;
+ const name=activeName;
+ try{
+   await saveChat(historyRows,false,true);
+   if(name!==activeName)return;
+   el('branchLoad').hidden=false;
+   el('branchLoad').textContent='回到存点 · '+new Date().toLocaleString('zh-CN');
+   notifyChat('已保存本机剧情存点。');
+ }catch{notifyChat('未能保存存点，请检查接口地址和本机空间。')}
+};
+el('branchLoad').onclick=async()=>{
+ if(request||!readyRole()||!confirm('回到「'+activeName+'」的存点？之后的聊天、记忆、设定修改和草稿会丢失。游戏进度保留。'))return;
+ const name=activeName,id=game.id;
+ try{
+   const branch=await db.preference(branchKey(name));
+   if(!branch||activeName!==name||game?.id!==id||request)return;
+   await db.setPreference(talkKey(name),branch.data);
+   if(activeName!==name||game?.id!==id)return;
+   await selectRole(name);prefs.open=false;
+   notifyChat('对话和记忆已回到存点，游戏进度保留。');
+ }catch{notifyChat('无法恢复剧情存点。')}
+};
 el('talkSave').onclick=async()=>{
  if(!readyRole())return;
- try{await saveChat();prefs.open=false;notifyChat('资料已保存在本机，密钥不会写入存档。')}
+ try{await saveChat();renderChat();prefs.open=false;notifyChat('资料已保存在本机，密钥不会写入存档。')}
  catch{notifyChat('保存失败，请检查 HTTPS 地址和本机空间。')}
 };
 el('talkErase').onclick=async()=>{
- if(!readyRole()||!confirm('删除本机「'+activeName+'」的资料和聊天记录？'))return;
+ if(!readyRole()||!confirm('删除本机「'+activeName+'」的资料、剧情存点和聊天记录？'))return;
  try{await saveChat([],true);await selectRole('');notifyChat('已清除本机角色资料。')}
  catch{notifyChat('清除失败。')}
 };
@@ -628,17 +685,18 @@ el('talkForm').onsubmit=async e=>{
  const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
  const names=actions.map(b=>b.querySelector('.interact-name').textContent);
  const scene=el('shareScene').checked?el('scenePreview').textContent:'';
- const free=first||el('freePlay').checked;
+ const story=el('storyMode').value;
+ const free=first||el('freePlay').checked||!!story;
  const bond=el('shareBond').checked?el('bondPreview').textContent:'';
- const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'')+(bond?'|bond':'');
+ const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'')+(bond?'|bond':'')+(story?'|story':'');
  if(consent!==approval){
-   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(bond?'、好感度':'')+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
+   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(story?'、剧情题材和进度':'')+(bond?'、好感度':'')+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
    consent=approval;
  }
  el('talkNext').hidden=true;
  const ctrl=request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),60000);
  const lock=on=>{
-   for(const node of talk.querySelectorAll('input,textarea,button:not(#talkAbort):not(#talkClose)'))node.disabled=on;
+   for(const node of talk.querySelectorAll('input,textarea,select,button:not(#talkAbort):not(#talkClose)'))node.disabled=on;
    el('talkAbort').hidden=!on;
  };
  lock(true);prefs.open=false;notifyChat('正在等待回复…');
@@ -648,6 +706,8 @@ el('talkForm').onsubmit=async e=>{
    if(key)headers.Authorization='Bearer '+key;
    const user={role:'user',content:text};
    const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
+   if(el('roleTone').value)system.content+='\n性格基调（自定义设定优先）：'+el('roleTone').value;
+   if(story)system.content+='\n连续剧情：'+story+'。上次进度：'+JSON.stringify(el('storyNote').value||'尚未开始')+'。每轮只推进一个情节，承接玩家的实际选择，让不同选择带来不同后果。不要把备选回应当作已经发生。兑现约定后自然收尾，不重复开场。正文后、回应选项前单列【进度：用不超过180字更新完整摘要，涵盖已发生的关键行动、后果和未决事项】。';
    if(free)system.content+='\n即兴角色互动。把我的输入当作尝试的行动或对白。结合记忆与场景，用动作、对话和一个主动提议推进情节。允许角色拒绝或提出自己的愿望，不替玩家行动。不要虚构已经发生的游戏结算。正文后另起一行给出两种不同的可选回应，格式【回应：第一句｜第二句】。有值得长期记住的新约定时再另写一行【记忆：一句话】。这两行放在任何游戏建议之前。';
    if(bond)system.content+='\n当前游戏关系：'+bond+'。括号内是与上次见面相比的变化。用态度和措辞自然体现亲疏，不念出数字，不推断未确认的恋爱关系。';
    if(scene)system.content+='\n当前游戏场景（仅供参考）：'+JSON.stringify(scene);
@@ -659,6 +719,8 @@ el('talkForm').onsubmit=async e=>{
    if(typeof answer!=='string'||!answer.trim()||answer.length>30000){notifyChat('接口未返回可用的文字回复。');return}
    if(ctrl.signal.aborted||request!==ctrl)return;
    let reply=answer.trim();
+   let progress='';
+   if(story)reply=reply.replace(/^【进度：([^【】\n]{1,300})】\s*$/gm,(_,v)=>{progress=v.trim();return ''}).trim();
    const options=[];
    let memory='';
    if(free){
@@ -679,26 +741,19 @@ el('talkForm').onsubmit=async e=>{
        }
      };
    }
-   historyRows=[...historyRows,...(first?[]:[user]),{role:'assistant',content:reply}].slice(-100);
+   if(progress)el('storyNote').value=progress;
+   const field=el('talkMemory');
+   if(memory&&field.value.split('\n').some(m=>m.trim()===memory))memory='';
+   let remembered=false;
+   if(memory&&el('autoRemember').checked){
+     const next=[field.value,memory].filter(Boolean).join('\n');
+     if(next.length<=field.maxLength){field.value=next;memory='';remembered=true}
+   }
+   historyRows=[...historyRows,...(first?[]:[user]),{role:'assistant',content:reply,options:options.slice(0,3),memory}].slice(-100);
    if(!first)el('talkText').value='';
    renderChat();
-   const addChoice=(caption,fn)=>{
-     const b=document.createElement('button');b.type='button';b.textContent=caption;
-     b.onclick=fn;log.append(b);
-   };
-   for(const choice of options.slice(0,3))addChoice(choice,()=>{
-     if(el('talkText').value&&!confirm('替换当前草稿？'))return;
-     el('talkText').value=choice;el('talkText').focus();
-   });
-   if(memory)addChoice('记住 · '+memory,async e=>{
-     if(request||!confirm('把这条内容加入该角色的长期记忆？'))return;
-     const field=el('talkMemory'),next=[field.value,memory].filter(Boolean).join('\\n');
-     if(next.length>field.maxLength){notifyChat('记忆空间不足，请先整理。');return}
-     field.value=next;e.currentTarget.remove();
-     try{await saveChat();notifyChat('已加入长期记忆。')}catch{notifyChat('记忆未保存，请打开设置重试。')}
-   });
    log.scrollTop=log.scrollHeight;
-   try{await saveChat();notifyChat('已保存最近 100 条以内的对话 · '+new URL(url).hostname)}
+   try{await saveChat();notifyChat((remembered?'已记下新约定 · ':'')+(progress?'剧情已更新':story?'本轮未更新剧情进度':'对话已保存')+' · '+new URL(url).hostname)}
    catch{notifyChat('回复仅在本次运行可见，本机保存失败。')}
  }catch{notifyChat(ctrl.signal.aborted?'已停止或超时。':'连接失败，请检查网络、地址和接口跨域设置。')}
  finally{clearTimeout(timeout);request=null;lock(false)}

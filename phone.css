@@ -519,3 +519,8 @@
 #bondHint{font-size:13px;color:#ffdb99}
 #talkFirst{margin-right:auto;font-size:13px}
 #talkActions #talkFirst{background:#16364a;border-color:#365c70}
+
+#talk .talk-settings .story-switch{flex-direction:row;align-items:center;min-height:44px}
+#talk .story-switch input{width:20px;height:20px}
+#talkLog button{white-space:normal;overflow-wrap:anywhere}
+#talkLog .story-note{padding:9px 12px;color:#e7cf9d;font-size:13px;line-height:1.5;border-left:2px solid #937d51;overflow-wrap:anywhere}

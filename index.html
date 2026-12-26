@@ -78,7 +78,7 @@
 <p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.8.12　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.8.13　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
 <dialog id="talk" aria-labelledby="talkTitle">
 <header><strong id="talkTitle">角色对话</strong><button id="talkClose">关闭</button></header>
@@ -88,8 +88,20 @@
 <label>API 密钥 · 仅本次运行使用<input type="password" id="talkKey" autocomplete="off" placeholder="需要验证时填写"></label>
 <button id="forgetKey">忘记密钥</button>
 <label>角色名 · 同一游戏内按名字区分记录<input id="talkName" maxlength="48" list="talkNames" placeholder="输入或选择角色" autocomplete="off"></label><datalist id="talkNames"></datalist>
+<label>性格基调<select id="roleTone"><option value="">只用自定义设定</option>
+<option value="把挑战当作邀请，记得输赢，夸奖时具体指出对方进步的地方。失利后会认真复盘。">好胜的对手</option>
+<option value="先留意小细节再开口，关心人时常用行动代替安慰。自己也会有犹豫和坚持。">细心的伙伴</option>
+<option value="说话简短，先观察再下判断。不轻易许诺，答应的事会主动追问进展。">冷静的谋士</option>
+<option value="喜欢设小赌约和开轻松的玩笑。对方认真起来时，收起玩笑坦白真实想法。">爱打趣的朋友</option>
+<option value="喜欢追根究底，常带来奇怪的新发现。遇到不确定的事会邀请对方一起验证。">好奇的探索者</option></select></label>
 <label>人格与说话风格<textarea id="talkPersona" maxlength="2000" placeholder="背景、性格、称呼习惯"></textarea></label>
 <label>长期记忆 · 自行编辑<textarea id="talkMemory" maxlength="3000" placeholder="你们的关系、约定和重要经历"></textarea></label>
+<label class="story-switch"><input type="checkbox" id="autoRemember"> 自动记住 AI 提取的新约定（可在上方修改）</label>
+<label>连续剧情<select id="storyMode"><option value="">关闭 · 保留进度</option><option>一场未完成的挑战</option><option>只有两人知道的秘密</option><option>一次意外的邀约</option><option>自定剧情</option></select></label>
+<label>剧情进度 · 可自定开头或修正情节<textarea id="storyNote" maxlength="900" placeholder="例：昨天约好今天再比一次，但对方带来了一个陌生的信封。"></textarea></label>
+<small>开启后每次发送都会附带剧情进度，AI 可更新此段。只影响对话。换题材时请自行清空旧进度。</small>
+<button id="branchSave">保存剧情存点</button><button id="branchLoad" hidden>回到剧情存点</button>
+<small>每个角色一个本机存点，包含人格、记忆、剧情和聊天。回退不会改变游戏存档。</small>
 <button id="talkSave">保存并返回对话</button><button id="talkErase">清除此角色的资料和对话</button>
 </div></details>
 <div id="talkLog" role="log"></div>
