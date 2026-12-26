@@ -508,3 +508,6 @@
 .target-info .room-chat{grid-column:1/-1;min-height:44px;color:#98e3d2;background:#143c42;border:1px solid #376a6a;border-radius:10px;font:14px system-ui;overflow-wrap:anywhere}
 #sceneHint{font:12px/1.45 system-ui;color:#bce1db}
 #scenePreview{color:#ffdb99}
+
+#freeHint{font-size:13px;color:#9edbcc}
+#talkLog button{flex:none;min-height:44px;font-size:14px;text-align:left;overflow-wrap:anywhere;color:#a6dfd2}

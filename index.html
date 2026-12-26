@@ -29,6 +29,9 @@
 <p id="subtitle">导入本机游戏包，离线阅读与游玩。</p>
 </div>
 <div class="body">
+<details id="mods" hidden><summary>本机扩展与修改器</summary>
+<p>仅选择自己信任的脚本包。扩展能改变游戏进度。首次启用会备份已有存档，关闭扩展不会撤销已经保存的修改。</p>
+<label class="action"><span>导入扩展 .eramod</span><input type="file" id="modFile" hidden></label><button id="modOff" hidden>停用扩展</button><button id="modBackup" hidden>导出启用前备份</button></details>
 <button class="primary" id="play" hidden>启动游戏</button>
 <label class="action primary" id="loadLabel"><span id="importText">选择游戏包</span><input id="pack" type="file" multiple hidden></label>
 <p id="languageStatus" hidden></p>
@@ -75,7 +78,7 @@
 <p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.8.10　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.8.11　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
 <dialog id="talk" aria-labelledby="talkTitle">
 <header><strong id="talkTitle">角色对话</strong><button id="talkClose">关闭</button></header>
@@ -92,7 +95,8 @@
 <div id="talkLog" role="log"></div>
 <div id="talkStatus" role="status"></div>
 <form id="talkForm"><textarea aria-label="消息" id="talkText" required maxlength="2400" placeholder="输入想说的话…"></textarea>
-<label id="sceneHint" hidden><input type="checkbox" id="shareScene"> 附上场景 <span id="scenePreview"></span></label><label id="talkHint"><input type="checkbox" id="talkSuggest"> 附上可用互动名称，请 AI 推荐下一步</label>
+<label id="freeHint"><input type="checkbox" id="freePlay"> 自由互动 · 输入动作或对白，角色会主动回应</label>
+<label id="sceneHint"  hidden><input type="checkbox" id="shareScene"> 附上场景 <span id="scenePreview"></span></label><label id="talkHint"><input type="checkbox" id="talkSuggest"> 附上可用互动名称，请 AI 推荐下一步</label>
 <button type="button" id="talkNext" hidden></button>
 <div id="talkActions"><button type="button" id="talkAbort" hidden>停止</button><button type="submit" id="talkSend">发送</button></div></form>
 </dialog>

@@ -43,7 +43,7 @@ function select(id,fn){
 }
 async function library(){
  const home=el('home');
- home.dataset.loaded='false';
+ home.dataset.loaded='false';el('mods').hidden=true;
  game=await db.current();
  if(!game){home.dataset.loaded='true';return}
  el('title').textContent=game.game;
@@ -59,6 +59,9 @@ async function library(){
  const installed=(await db.preference(['faces',game.id]))?.length||0;
  el('description').textContent=titleOnly?'仅测试标题、确认和存档菜单，未包含后续剧本。':(installed?'已装 '+installed+' 个本机字体。':'使用本机资源。')+'导入配套图片分卷可补全缺少的图片。';
  await listSaves();await showMedia(game,status,run);
+ el('mods').hidden=false;
+ el('modOff').hidden=!await db.preference(['mod-on',game.id]);
+ el('modBackup').hidden=!await db.preference(['mod-backup',game.id]);
  home.dataset.loaded='true';el('play').hidden=false;
 }
 function download(name,data){
@@ -335,6 +338,32 @@ el('language').onclick=run(async()=>{
  showLanguage(await changeLanguage(game));await draw(false);
 });
 el('history').onclick=run(async()=>{expanded=!expanded;el('history').textContent=expanded?'收起':'历史';await draw()});
+el('modFile').onchange=run(async()=>{
+ const f=el('modFile').files[0];el('modFile').value='';
+ if(!game||worker||busy||!f)return;
+ if(!/\.eramod$/i.test(f.name)||f.size>64000000)throw Error('请选择本机 .eramod 文件');
+ if(!confirm('启用本机脚本扩展？仅使用可信来源。'))return;
+ const current=game;busy=true;
+ try{
+  const bytes=await f.slice(128).arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  if(await f.slice(0,128).text()!==current.sha256+hash)throw Error('扩展损坏或与主包版本不符');
+  const id=current.id,updates=[[['mod',id],bytes],[['mod-on',id],true]];
+  if(!await db.preference(['mod-backup',id])){
+   const entries=await db.allSaves(current);
+   if(entries.length)updates.push([['mod-backup',id],await backup({action:'pack',entries})]);
+  }
+  await db.setPreferences(updates);
+  el('modOff').hidden=false;el('modBackup').hidden=!await db.preference(['mod-backup',id]);
+  status('扩展已启用，启动游戏后生效。');
+ }finally{busy=false}
+});
+el('modBackup').onclick=run(async()=>download('before-mod.zip',await db.preference(['mod-backup',game.id])));
+el('modOff').onclick=run(async()=>{
+ if(worker||busy)return;
+ await db.setPreferences([[['mod-on',game.id],false],[['mod',game.id],null]]);
+ el('modOff').hidden=true;status('已恢复原版脚本。');
+});
 el('play').onclick=run(async()=>{
  if(!game||worker||busy||el('home').dataset.loaded!=='true')return;
  busy=true;status('正在打开本机游戏包');
@@ -342,7 +371,7 @@ el('play').onclick=run(async()=>{
  el('home').hidden=el('media').hidden=el('saves').hidden=el('help').hidden=true;el('running').hidden=false;
  el('sessionName').textContent=game.game;
  try{
-   const bytes=await db.bytesFor(game,'core.zip');
+   const bytes=await db.preference(['mod-on',game.id])?await db.preference(['mod',game.id]):await db.bytesFor(game,'core.zip');
    if(!bytes)throw Error('游戏包已被清理，请重新导入');
    const saves=await db.allSaves(game,true);
    await loadFonts(game);
@@ -480,6 +509,7 @@ async function openChat(){
  if(!game||request||busy||!frame||frame.time>=0||frame.mode==='PrimitiveMouseKey')return;
  el('talkNext').hidden=true;
  el('talkSuggest').checked=false;
+ el('freePlay').checked=false;
  el('shareScene').checked=false;
  const scene=[...el('screen').querySelectorAll('.room-meta span')].map(n=>n.textContent.trim()).filter(Boolean).slice(0,5).join(' · ');
  el('scenePreview').textContent=scene;
@@ -551,6 +581,7 @@ el('talkForm').onsubmit=async e=>{
  const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
  const names=actions.map(b=>b.querySelector('.interact-name').textContent);
  const scene=el('shareScene').checked?el('scenePreview').textContent:'';
+ const free=el('freePlay').checked;
  const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'');
  if(consent!==approval){
    if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
@@ -569,6 +600,7 @@ el('talkForm').onsubmit=async e=>{
    if(key)headers.Authorization='Bearer '+key;
    const user={role:'user',content:text};
    const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
+   if(free)system.content+='\n即兴角色互动。把我的输入当作尝试的行动或对白。结合记忆与场景，用动作、对话和一个主动提议推进情节。允许角色拒绝或提出自己的愿望，不替玩家行动。不要虚构已经发生的游戏结算。正文后另起一行给出两种不同的可选回应，格式【回应：第一句｜第二句】。有值得长期记住的新约定时再另写一行【记忆：一句话】。这两行放在任何游戏建议之前。';
    if(scene)system.content+='\n当前游戏场景（仅供参考）：'+JSON.stringify(scene);
    if(names.length)system.content+='\n可用互动：'+JSON.stringify(names)+'。可在回复末尾另起一行用【建议：互动名称】推荐一项，名称必须完全一致。没有合适选项时省略。';
    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers,
@@ -578,6 +610,13 @@ el('talkForm').onsubmit=async e=>{
    if(typeof answer!=='string'||!answer.trim()||answer.length>30000){notifyChat('接口未返回可用的文字回复。');return}
    if(ctrl.signal.aborted||request!==ctrl)return;
    let reply=answer.trim();
+   const options=[];
+   let memory='';
+   if(free){
+     reply=reply.replace(/^【回应：([^【】\n]{1,150})】\s*$/gm,(_,v)=>{
+       options.push(...v.split(/[｜|]/).map(s=>s.trim()).filter(Boolean));return '';
+     }).replace(/^【记忆：([^【】\n]{1,180})】\s*$/gm,(_,v)=>{memory=v.trim();return ''}).trim()||'你想接下来怎么做？';
+   }
    const match=reply.match(/(?:^|\n)【建议：([^】\n]{1,48})】$/);
    const idx=match?names.indexOf(match[1]):-1;
    if(idx>=0){
@@ -593,6 +632,22 @@ el('talkForm').onsubmit=async e=>{
    }
    historyRows=[...historyRows,user,{role:'assistant',content:reply}].slice(-100);
    el('talkText').value='';renderChat();
+   const addChoice=(caption,fn)=>{
+     const b=document.createElement('button');b.type='button';b.textContent=caption;
+     b.onclick=fn;log.append(b);
+   };
+   for(const choice of options.slice(0,3))addChoice(choice,()=>{
+     if(el('talkText').value&&!confirm('替换当前草稿？'))return;
+     el('talkText').value=choice;el('talkText').focus();
+   });
+   if(memory)addChoice('记住 · '+memory,async e=>{
+     if(request||!confirm('把这条内容加入该角色的长期记忆？'))return;
+     const field=el('talkMemory'),next=[field.value,memory].filter(Boolean).join('\\n');
+     if(next.length>field.maxLength){notifyChat('记忆空间不足，请先整理。');return}
+     field.value=next;e.currentTarget.remove();
+     try{await saveChat();notifyChat('已加入长期记忆。')}catch{notifyChat('记忆未保存，请打开设置重试。')}
+   });
+   log.scrollTop=log.scrollHeight;
    try{await saveChat();notifyChat('已保存最近 100 条以内的对话 · '+new URL(url).hostname)}
    catch{notifyChat('回复仅在本次运行可见，本机保存失败。')}
  }catch{notifyChat(ctrl.signal.aborted?'已停止或超时。':'连接失败，请检查网络、地址和接口跨域设置。')}
