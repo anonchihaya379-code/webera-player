@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="player.css">
 <link rel="stylesheet" href="board.css">
 <link rel="stylesheet" href="phone.css">
+<link rel="stylesheet" href="story-link.css">
 </head>
 <body>
 <main>
@@ -30,8 +31,8 @@
 </div>
 <div class="body">
 <details id="mods" hidden><summary>本机扩展与修改器</summary>
-<p>仅选择自己信任的脚本包。扩展能改变游戏进度。首次启用会备份已有存档，关闭扩展不会撤销已经保存的修改。</p>
-<label class="action"><span>导入扩展 .eramod</span><input type="file" id="modFile" hidden></label><button id="modOff" hidden>停用扩展</button><button id="modBackup" hidden>导出启用前备份</button></details>
+<p id="modStatus">使用支持剧情联动的本机扩展，可在同室角色旁开启剧情互动。</p><p>仅选择自己信任的脚本包。扩展能改变游戏进度。首次启用会备份已有存档，关闭扩展不会撤销已经保存的修改。</p>
+<label class="action"><span>导入扩展 .eramod</span><input type="file" id="modFile" hidden></label><button id="modOff" hidden>停用扩展</button><button id="modBackup" hidden>导出启用前备份</button><button id="linkBackup" hidden>导出联动前备份</button></details>
 <button class="primary" id="play" hidden>启动游戏</button>
 <label class="action primary" id="loadLabel"><span id="importText">选择游戏包</span><input id="pack" type="file" multiple hidden></label>
 <p id="languageStatus" hidden></p>
@@ -44,6 +45,7 @@
 </section>
 <section id="running" hidden>
 <div class="tools"><button id="back">‹ 返回</button><strong id="sessionName"></strong><button id="language" aria-pressed="true">中文</button><button id="talkOpen" hidden>对话</button><button id="history">历史</button></div>
+<div id="linkFlash" role="status" hidden></div>
 <div id="screen" tabindex="0"></div>
 <div id="timebar" hidden aria-hidden="true"></div>
 <form id="controls" hidden><button id="advance" type="button" hidden>跳到选项</button><input id="answer" aria-label="输入内容" autocomplete="off"><button id="submit" class="primary" type="submit">确定</button></form>
@@ -78,7 +80,7 @@
 <p>首装 ZIP 会一并导入其中的存档和卡组。只导入可信的本地包。兼容性测试版支持部分桌面指令。图片合成、声音和布局仍有差异。</p>
 <button id="purge">清理非当前游戏的资源缓存</button>
 </details>
-<footer><span>WebERA 0.8.13　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
+<footer><span>WebERA 0.9.2　·　本地运行</span><a href="Emuera.LICENSE.txt">引擎许可</a><a href="LICENSES.txt">修改与依赖</a></footer>
 </main>
 <dialog id="talk" aria-labelledby="talkTitle">
 <header><strong id="talkTitle">角色对话</strong><button id="talkClose">关闭</button></header>
@@ -99,19 +101,27 @@
 <label class="story-switch"><input type="checkbox" id="autoRemember"> 自动记住 AI 提取的新约定（可在上方修改）</label>
 <label>连续剧情<select id="storyMode"><option value="">关闭 · 保留进度</option><option>一场未完成的挑战</option><option>只有两人知道的秘密</option><option>一次意外的邀约</option><option>自定剧情</option></select></label>
 <label>剧情进度 · 可自定开头或修正情节<textarea id="storyNote" maxlength="900" placeholder="例：昨天约好今天再比一次，但对方带来了一个陌生的信封。"></textarea></label>
-<small>开启后每次发送都会附带剧情进度，AI 可更新此段。只影响对话。换题材时请自行清空旧进度。</small>
+<small>开启后每次发送都会附带剧情进度，AI 可更新此段。数值只在你选择游戏行动时变化。换题材时请自行清空旧进度。</small>
 <button id="branchSave">保存剧情存点</button><button id="branchLoad" hidden>回到剧情存点</button>
-<small>每个角色一个本机存点，包含人格、记忆、剧情和聊天。回退不会改变游戏存档。</small>
+<small>每个角色一个本机存点，包含人格、记忆、剧情和聊天。回退不会改变游戏存档、联动经历与约定。</small>
 <button id="talkSave">保存并返回对话</button><button id="talkErase">清除此角色的资料和对话</button>
 </div></details>
-<div id="talkLog" role="log"></div>
+<div id="linkToolbar" hidden><button id="linkOpen" type="button"></button>
+<label id="linkShareLabel" hidden><input id="linkShare" type="checkbox">附上状态</label>
+<button id="linkMore" type="button" aria-expanded="false" aria-controls="talkExtras">更多选项</button></div>
+<div id="linkPreview" hidden></div>
+<div id="talkLog" role="log"><div id="linkProposal" hidden></div></div>
 <div id="talkStatus" role="status"></div>
 <form id="talkForm"><textarea aria-label="消息" id="talkText" required maxlength="2400" placeholder="输入想说的话…"></textarea>
-<label id="freeHint"><input type="checkbox" id="freePlay"> 自由互动 · 输入动作或对白，角色会主动回应</label>
+<div id="talkExtras"><label id="freeHint"><input type="checkbox" id="freePlay"> 自由互动 · 输入动作或对白，角色会主动回应</label>
 <label id="bondHint" hidden><input type="checkbox" id="shareBond"> 附上<span id="bondPreview"></span></label>
-<label id="sceneHint"   hidden><input type="checkbox" id="shareScene"> 附上场景 <span id="scenePreview"></span></label><label id="talkHint"><input type="checkbox" id="talkSuggest"> 附上可用互动名称，请 AI 推荐下一步</label>
+<label id="sceneHint"   hidden><input type="checkbox" id="shareScene"> 附上场景 <span id="scenePreview"></span></label><label id="talkHint"><input type="checkbox" id="talkSuggest"> 附上可用互动名称，请 AI 推荐下一步</label></div>
 <button type="button" id="talkNext" hidden></button>
 <div id="talkActions"><button type="submit" id="talkFirst" formnovalidate>让角色先开口</button><button type="button" id="talkAbort" hidden>停止</button><button type="submit" id="talkSend">发送</button></div></form>
+</dialog>
+<dialog id="linkSheet" aria-labelledby="linkTitle">
+<div class="story-head"><strong id="linkTitle">剧情互动</strong><button id="linkClose" type="button">关闭</button></div>
+<div id="linkMessage" role="status"></div><div id="linkBody"></div>
 </dialog>
 <script type="module" src="player.js"></script>
 </body></html>

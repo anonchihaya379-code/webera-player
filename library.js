@@ -104,6 +104,7 @@ export async function header(file){
  return {...meta,offset:12+length,id:meta.code+'-'+meta.sha256+(meta.edition?'-'+meta.edition:'')};
 }
 export const preference=key=>get('meta',key);
+export const hasPreference=key=>tx('meta',false,s=>s.count(key)).then(count=>count>0);
 export const setPreference=(key,value)=>put('meta',key,value);
 // Update related preferences together so quota errors leave the previous set intact.
 export const setPreferences=entries=>tx('meta',true,s=>{
@@ -259,3 +260,34 @@ export async function purgeInactive(){
  return others.size;
 }
 
+
+// Serialize story choices in IndexedDB as well as in the live UI. The ticket is
+// outside chat snapshots. Once claimed, no tab or restored dialogue can reuse it.
+export async function storyCommit(gameId,actor,change,claim='',settled=false){
+ const key=['story-journal-v1',gameId,actor],db=await openDb;
+ return new Promise((resolve,reject)=>{
+   const txn=db.transaction('meta','readwrite'),s=txn.objectStore('meta');
+   let next,cause;
+   txn.onabort=()=>reject(cause||txn.error||Error('本机记录写入失败'));
+   txn.oncomplete=()=>resolve(next);
+   if(!settled){
+     const flag=s.get(['story-enabled-v1',gameId]);
+     flag.onsuccess=()=>{
+       if(flag.result!==true){cause=Error('本机联动已关闭，请重新进入游戏。');txn.abort()}
+     };
+   }
+   if(claim){
+     const marker=s.add(1,['story-ticket-v1',gameId,claim]);
+     marker.onerror=()=>{cause=Error('这个选择已提交过，请查看游戏结果。')};
+   }
+   const req=s.get(key);
+   req.onsuccess=()=>{
+     try{
+       next=change(req.result||{events:[]});
+       if(!next)throw Error('剧情进度已变化，请重新打开。');
+       s.put(next,key);
+     }catch(e){cause=e;txn.abort()}
+   };
+ });
+}
+export const storyRecord=(id,actor)=>preference(['story-journal-v1',id,actor]);

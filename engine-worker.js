@@ -1,5 +1,7 @@
 import {dotnet} from './_framework/dotnet.js';
-let api;
+import {unpackFrame,rules,commandBase,blocked,storyCode,sameScene} from './link-rules.js';
+let api,last,linked=false;
+const submitted=new Set();
 const status=text=>postMessage({status:text});
 const stamps=new Map(),slots=new Map();
 let hydrated=0;
@@ -37,6 +39,7 @@ function listing(){
  }));
 }
 async function load(bytes,saves,fonts){
+ linked=bytes.byteLength>=15&&new TextDecoder().decode(bytes.slice(-15))==='WebERA-story-v1';
  status('启动 WebAssembly');
  const runtime=await dotnet.withConfigSrc(new URL('./_framework/blazor.boot.json',self.location.href).href).create();
  runtime.setModuleImports('webera-saves',{readSlot});
@@ -52,6 +55,20 @@ async function load(bytes,saves,fonts){
 }
 onmessage=async({data})=>{
  try{
+  const ticket=data.type==='settle'?data.ticket:null;
+  let rule;
+  if(data.type==='settle'){
+    const state=last?.roomState;
+    rule=rules.find(r=>r.code===data.code);
+    if(!linked||!rule||!state||!sameScene(state,data.before)||last.revision!==data.revision||
+       blocked(state,rule)||typeof ticket!=='string'||!/^[a-f0-9]{32}$/.test(ticket)||submitted.has(ticket)){
+      postMessage({rejected:true,ticket});return;
+    }
+    submitted.add(ticket);
+    data.input=String(storyCode(state,rule));
+  }else if(linked&&last?.roomState&&Number(data.input)>commandBase&&Number(data.input)<commandBase+1000000){
+    postMessage({rejected:true});return;
+  }
   const json=data.type==='boot'?await load(data.bytes,data.saves,data.fonts):
     data.type==='advance'?api.Advance(data.revision):api.Submit(data.revision,data.input??'',!!data.timer,data.x??0,data.y??0,data.button??0);
   const changes=[],entries=listing();
@@ -59,6 +76,18 @@ onmessage=async({data})=>{
    if(stamps.get(path)!==stamp){slots.delete(path);changes.push([path,api.ReadFile(path).slice().buffer]);stamps.set(path,stamp)}
   }
   for(const path of stamps.keys())if(!entries.has(path)){slots.delete(path);changes.push([path,null]);stamps.delete(path)}
-  postMessage({frame:JSON.parse(json),changes,deferred:slots.size,hydrated},changes.map(c=>c[1]).filter(Boolean));
+  const frame=JSON.parse(json);
+  const receipt=linked?unpackFrame(frame):undefined;
+  const result={frame,changes,deferred:slots.size,hydrated};
+  if(ticket){
+    result.ticket=ticket;
+    if(receipt?.line>last.lastLine&&receipt.target===data.before.target&&receipt.code===rule.code&&frame.revision!==data.revision&&
+       receipt.minute===data.before.minute+rule.minutes&&receipt.health===data.before.health-rule.cost&&
+       receipt.affinity===Math.min(999999,Math.max(0,data.before.affinity+rule.bond))&&receipt.ok===1){
+      result.receipt=receipt;
+    }
+  }
+  last={revision:frame.revision,roomState:frame.roomState,lastLine:frame.lines.at(-1)?.id??-1};
+  postMessage(result,changes.map(c=>c[1]).filter(Boolean));
  }catch(e){postMessage({error:String(e)+'\n'+(e.stack??'')})}
 };

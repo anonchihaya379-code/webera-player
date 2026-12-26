@@ -1,3 +1,4 @@
+import {createStoryLink} from './story-link.js';
 import {backup} from './backup.js';
 import * as db from './library.js';
 import {showMedia,disconnect} from './media.js';
@@ -6,6 +7,32 @@ import {render,releaseArt} from './render.js';
 const el=id=>document.getElementById(id);
 let game,worker,frame,expanded=false,timer,busy=false,uncommitted,op=0;
 const fonts=new Map();
+const hasBridge=bytes=>bytes?.byteLength>=15&&new TextDecoder().decode(bytes.slice(-15))==='WebERA-story-v1';
+async function beforeLink(){
+ const key=['story-backup-v1',game.id];
+ if(await db.hasPreference(key))return;
+ const entries=await db.allSaves(game);
+ if(!entries.length){
+   if(!confirm('还没有本机存档可备份。要在当前未保存的游戏中启用联动吗？'))throw Error('请先在游戏内存档。');
+   return;
+ }
+ if(entries.reduce((n,[,v])=>n+v.byteLength,0)>128*1048576)throw Error('备份超过 128 MiB，请先导出、整理存档。');
+ await db.setPreference(key,await backup({action:'pack',entries}));
+}
+async function modInfo(){
+ el('linkBackup').hidden=!await db.hasPreference(['story-backup-v1',game.id]);
+ el('modStatus').textContent=el('modOff').hidden?'从家庭传输页下载新版扩展，在这里导入，即可在同室角色旁开启剧情互动。':
+   await db.preference(['story-capable',game.id])?'已安装剧情联动版。进入房间，选择同室角色旁的「开启剧情」或「剧情互动」。':'如需剧情联动，请从家庭传输页重新下载并导入新版扩展。';
+}
+const links=createStoryLink({
+ role:()=>activeName,valid:f=>!!worker&&frame===f&&!uncommitted&&!expanded,
+ busy:()=>busy||!!request||!!uncommitted||!worker,
+ report:problem,backup:beforeLink,invite:roomInvite,submit:data=>{
+   if(busy||!worker||uncommitted||frame.revision!==data.revision)throw Error('当前操作已失效。');
+   pause();busy=true;working();
+   try{worker.postMessage(data)}catch(e){busy=false;clearWorking();throw e}
+ }
+});
 function clearFonts(){
  for(const {font} of fonts.values())document.fonts.delete(font);
  fonts.clear();
@@ -61,7 +88,8 @@ async function library(){
  await listSaves();await showMedia(game,status,run);
  el('mods').hidden=false;
  el('modOff').hidden=!await db.preference(['mod-on',game.id]);
- el('modBackup').hidden=!await db.preference(['mod-backup',game.id]);
+ el('modBackup').hidden=!await db.hasPreference(['mod-backup',game.id]);
+ await modInfo();
  home.dataset.loaded='true';el('play').hidden=false;
 }
 function download(name,data){
@@ -267,7 +295,7 @@ async function draw(scroll=true){
  const oldChoices=screen.querySelector('.choice-page');
  const previousTop=screen.scrollTop;
  const holder=document.createElement('div');
- await render(holder,localize(f),game,send,{expanded,fonts});
+ const [storyRecord]=await Promise.all([links.prepare(f),render(holder,localize(f),game,send,{expanded,fonts})]);
  if(op!==serial||!worker)return;
  screen.replaceChildren(...holder.children);
  const board=screen.querySelector('.table-active');
@@ -310,6 +338,7 @@ async function draw(scroll=true){
    companion.parentElement.append(chat);
    roomInvite(companion,screen);
  }
+ links.mount(f,screen,companion,storyRecord);
  const numeric=['IntButton','IntValue'].includes(f.mode);
  const field=['IntValue','StrValue','AnyValue'].includes(f.mode);
  el('answer').hidden=!field;
@@ -344,26 +373,30 @@ el('modFile').onchange=run(async()=>{
  if(!game||worker||busy||!f)return;
  if(!/\.eramod$/i.test(f.name)||f.size>64000000)throw Error('请选择本机 .eramod 文件');
  if(!confirm('启用本机脚本扩展？仅使用可信来源。'))return;
- const current=game;busy=true;
+ const current=game;busy=el('play').disabled=true;
  try{
   const bytes=await f.slice(128).arrayBuffer();
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
   if(await f.slice(0,128).text()!==current.sha256+hash)throw Error('扩展损坏或与主包版本不符');
-  const id=current.id,updates=[[['mod',id],bytes],[['mod-on',id],true]];
-  if(!await db.preference(['mod-backup',id])){
+  const id=current.id,updates=[[['mod',id],bytes],[['mod-on',id],true],[['story-capable',id],hasBridge(bytes)],[['story-enabled-v1',id],false]];
+  if(!await db.hasPreference(['mod-backup',id])){
    const entries=await db.allSaves(current);
    if(entries.length)updates.push([['mod-backup',id],await backup({action:'pack',entries})]);
   }
   await db.setPreferences(updates);
-  el('modOff').hidden=false;el('modBackup').hidden=!await db.preference(['mod-backup',id]);
-  status('扩展已启用，启动游戏后生效。');
- }finally{busy=false}
+  el('modOff').hidden=false;el('modBackup').hidden=!await db.hasPreference(['mod-backup',id]);
+  await modInfo();status('扩展已启用，启动游戏后生效。');
+ }finally{busy=el('play').disabled=false}
 });
+el('linkBackup').onclick=run(async()=>download('before-story.zip',await db.preference(['story-backup-v1',game.id])));
 el('modBackup').onclick=run(async()=>download('before-mod.zip',await db.preference(['mod-backup',game.id])));
 el('modOff').onclick=run(async()=>{
  if(worker||busy)return;
- await db.setPreferences([[['mod-on',game.id],false],[['mod',game.id],null]]);
- el('modOff').hidden=true;status('已恢复原版脚本。');
+ busy=el('play').disabled=true;
+ try{
+   await db.setPreferences([[['mod-on',game.id],false],[['mod',game.id],null],[['story-enabled-v1',game.id],false],[['story-capable',game.id],false]]);
+   el('modOff').hidden=true;await modInfo();status('已恢复原版脚本。');
+ }finally{busy=el('play').disabled=false}
 });
 el('play').onclick=run(async()=>{
  if(!game||worker||busy||el('home').dataset.loaded!=='true')return;
@@ -374,21 +407,28 @@ el('play').onclick=run(async()=>{
  try{
    const bytes=await db.preference(['mod-on',game.id])?await db.preference(['mod',game.id]):await db.bytesFor(game,'core.zip');
    if(!bytes)throw Error('游戏包已被清理，请重新导入');
+   await links.boot(game,hasBridge(bytes));
    const saves=await db.allSaves(game,true);
    await loadFonts(game);
    showLanguage(await loadLanguage(game));
    const w=worker=new Worker('./engine-worker.js',{type:'module'});working();
 
-   w.onerror=e=>{if(worker===w){busy=false;clearWorking();status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
+   w.onerror=e=>{if(worker===w){links.reject();busy=false;clearWorking();status('');problem(e.message||'引擎线程已退出，请检查浏览器可用内存。')}};
    w.onmessage=async({data})=>{
     if(w!==worker)return;
     if(data.status){status(data.status);return}
     try{
-     if(data.error)throw Error(data.error);
+     if(data.rejected){
+       if(!links.reject(data.ticket))problem('当前输入不可用，请从画面上的选项操作。');
+       return;
+     }
+     if(data.error){links.reject();throw Error(data.error)}
      el('screen').dataset.deferred=data.deferred;
      el('screen').dataset.hydrated=data.hydrated;
      const invalid=frame?.revision===data.frame.revision;
      frame=data.frame;
+     await links.observe(data);
+     if(w!==worker)return;
      if(data.changes?.length){
        uncommitted=data.changes;
        if(!await persistPending())return;
@@ -408,9 +448,9 @@ el('play').onclick=run(async()=>{
 el('brand').onclick=e=>{if(worker||busy){e.preventDefault();if(worker)el('back').click()}};
 el('back').onclick=run(async()=>{
  if(uncommitted){if(!busy)el('retry').click();return}
- if(busy&&!worker)return;
+ if(links.claiming||busy&&!worker)return;
  if((busy||frame?.state==='WaitInput')&&!confirm('返回游戏库会结束当前运行，请确认已在游戏内保存。'))return;
- resetChat();op++;pause();clearWorking();releaseArt();clearFonts();clearLanguage();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
+ links.reset();resetChat();op++;pause();clearWorking();releaseArt();clearFonts();clearLanguage();disconnect();worker?.terminate();worker=null;frame=null;busy=false;
  document.body.classList.remove('active');
  el('play').hidden=true;el('home').hidden=el('help').hidden=false;el('running').hidden=true;
  el('running').classList.remove('playing-table');
@@ -472,8 +512,8 @@ async function enableOffline(){
 }
 if('serviceWorker' in navigator)enableOffline();
 
-// Optional chat is separate from the game worker. The model receives only
-// explicitly configured character notes, recent chat, and the typed message.
+// The model sees chat and the selected context. No engine commands are fetched.
+// Story proposals are parsed locally and never executed by a network response.
 const talk=el('talk'),prefs=el('talkConfig'),log=el('talkLog');
 let request=null,activeName='',historyRows=[],opening=0,consent='';
 const branchKey=name=>['chat-branch',game.id,name];
@@ -509,6 +549,7 @@ function renderChat(){
      try{await saveChat();notifyChat('已加入长期记忆。')}catch{notifyChat('记忆未保存，请打开设置重试。')}
    });
  }
+ links.showProposal();
  el('talkTitle').textContent=activeName||'角色对话';
  log.scrollTop=log.scrollHeight;
 }
@@ -570,7 +611,7 @@ async function selectRole(name){
  el('branchLoad').hidden=!branch;
  el('branchLoad').textContent=branch?'回到存点 · '+new Date(branch.time).toLocaleString('zh-CN'):'回到剧情存点';
  if(turn!==opening)return;
- activeName=name;showBond();
+ activeName=name;showBond();links.chatState(name);
  el('talkName').value=name;
  el('talkText').placeholder=name?'给'+name+'发消息…':'输入想说的话…';
  el('talkPersona').value=data?.persona||'';
@@ -583,7 +624,7 @@ async function selectRole(name){
  historyRows=data?.messages||[];renderChat();
 }
 async function openChat(){
- if(!game||request||busy||!frame||frame.time>=0||frame.mode==='PrimitiveMouseKey')return;
+ if(links.claiming||!game||request||busy||!frame||frame.time>=0||frame.mode==='PrimitiveMouseKey')return;
  el('talkNext').hidden=true;
  el('talkSuggest').checked=false;
  el('freePlay').checked=false;
@@ -601,9 +642,9 @@ async function openChat(){
  const name=found.length===1?found[0]:activeName||config.last||'';
  if(!activeName||name!==activeName)await selectRole(name);
  if(!worker)return;
- showBond();
+ showBond();links.chatState(activeName);
  prefs.open=!activeName||!el('talkUrl').value||!el('talkModel').value;
- notifyChat('独立对话，不改变游戏数值。只在你点击发送并确认后联网。');
+ notifyChat(links.linked?'点剧情选项会执行行动。发送前可预览要附上的状态。':'独立对话。只在你点击发送并确认后联网。');
  talk.showModal();log.scrollTop=log.scrollHeight;
 }
 el('screen').addEventListener('click',e=>{
@@ -612,6 +653,10 @@ el('screen').addEventListener('click',e=>{
 el('talkOpen').onclick=()=>openChat().catch(()=>problem('无法读取本机对话资料。'));
 el('talkClose').onclick=()=>talk.close();
 talk.onclose=()=>request?.abort();
+prefs.ontoggle=()=>{
+ if(prefs.open)prefs.scrollTop=0;
+ else if(talk.open)log.scrollTop=log.scrollHeight;
+};
 el('talkAbort').onclick=()=>request?.abort();
 el('talkName').onchange=()=>selectRole(el('talkName').value.trim()).catch(()=>notifyChat('读取资料失败。'));
 el('talkUrl').oninput=()=>{el('talkKey').value='';consent=''};
@@ -658,7 +703,7 @@ el('branchLoad').onclick=async()=>{
  try{
    const branch=await db.preference(branchKey(name));
    if(!branch||activeName!==name||game?.id!==id||request)return;
-   await db.setPreference(talkKey(name),branch.data);
+   links.clearProposal();await db.setPreference(talkKey(name),branch.data);
    if(activeName!==name||game?.id!==id)return;
    await selectRole(name);prefs.open=false;
    notifyChat('对话和记忆已回到存点，游戏进度保留。');
@@ -682,21 +727,24 @@ el('talkForm').onsubmit=async e=>{
  let url;
  try{url=endpoint()}catch{}
  if(!url||!model){prefs.open=true;notifyChat('请填写模型和完整 HTTPS 地址，不要在网址中放密钥或参数。');return}
- const actions=el('talkSuggest').checked?[...el('screen').querySelectorAll('.interact-available')]:[];
- const names=actions.map(b=>b.querySelector('.interact-name').textContent);
+ const turn=links.prompt(activeName,first,el('talkSuggest').checked);
+ const actions=el('talkSuggest').checked&&!links.linked?[...el('screen').querySelectorAll('.interact-available')]:[];
+ const names=turn?turn.names:actions.map(b=>b.querySelector('.interact-name').textContent);
  const scene=el('shareScene').checked?el('scenePreview').textContent:'';
  const story=el('storyMode').value;
- const free=first||el('freePlay').checked||!!story;
+ const free=!!turn||first||el('freePlay').checked||!!story;
  const bond=el('shareBond').checked?el('bondPreview').textContent:'';
- const approval=url+(names.length?'|actions':'|chat')+(scene?'|scene':'')+(bond?'|bond':'')+(story?'|story':'');
+ const approval=JSON.stringify([url,activeName,names,scene,bond,!!story,!!turn,turn?.preview||'']);
  if(consent!==approval){
-   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(story?'、剧情题材和进度':'')+(bond?'、好感度':'')+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+'，并使用填写的密钥。服务商可能收费。本次运行对此地址不再询问。'))return;
+   if(!confirm('发送到 '+url+'？\n将发送角色名、人格、记忆、最近 12 条对话及本条消息'+(story?'、剧情题材和进度':'')+(bond?'、好感度':'')+(scene?'、场景（'+scene+'）':'')+(names.length?'、当前可用互动名称':'')+(turn?.preview?'\n附上联动状态：\n'+turn.preview+'\n':'')+'，并使用填写的密钥。服务商可能收费。本次运行中，发送范围或联动状态变化时会重新询问。'))return;
    consent=approval;
  }
  el('talkNext').hidden=true;
+ links.clearProposal();
  const ctrl=request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),60000);
+ const controls=[...talk.querySelectorAll('input,textarea,select,button:not(#talkAbort):not(#talkClose)')].filter(node=>!node.disabled);
  const lock=on=>{
-   for(const node of talk.querySelectorAll('input,textarea,select,button:not(#talkAbort):not(#talkClose)'))node.disabled=on;
+   for(const node of controls)node.disabled=on;
    el('talkAbort').hidden=!on;
  };
  lock(true);prefs.open=false;notifyChat('正在等待回复…');
@@ -708,12 +756,14 @@ el('talkForm').onsubmit=async e=>{
    const system={role:'system',content:'请以角色身份用简体中文自然回应。不能执行游戏指令或声称修改过存档。角色名：'+activeName+'\n人格：'+el('talkPersona').value+'\n记忆：'+el('talkMemory').value};
    if(el('roleTone').value)system.content+='\n性格基调（自定义设定优先）：'+el('roleTone').value;
    if(story)system.content+='\n连续剧情：'+story+'。上次进度：'+JSON.stringify(el('storyNote').value||'尚未开始')+'。每轮只推进一个情节，承接玩家的实际选择，让不同选择带来不同后果。不要把备选回应当作已经发生。兑现约定后自然收尾，不重复开场。正文后、回应选项前单列【进度：用不超过180字更新完整摘要，涵盖已发生的关键行动、后果和未决事项】。';
-   if(free)system.content+='\n即兴角色互动。把我的输入当作尝试的行动或对白。结合记忆与场景，用动作、对话和一个主动提议推进情节。允许角色拒绝或提出自己的愿望，不替玩家行动。不要虚构已经发生的游戏结算。正文后另起一行给出两种不同的可选回应，格式【回应：第一句｜第二句】。有值得长期记住的新约定时再另写一行【记忆：一句话】。这两行放在任何游戏建议之前。';
+   if(turn)system.content+='\n把我的输入当作尝试的行动或对白。尊重角色的意愿。用自然回应推进一个情节，允许角色拒绝。如果有行动、分支、建议或约定标签，本轮省略进度、记忆和回应标签，让玩家先做决定。纯对话时可以另写一行【回应：第一句｜第二句】，只在确有新事实时才加【记忆：一句话】。';
+   else if(free)system.content+='\n即兴角色互动。把我的输入当作尝试的行动或对白。结合记忆与场景，用动作、对话和一个主动提议推进情节。允许角色拒绝或提出自己的愿望，不替玩家行动。不要虚构已经发生的游戏结算。正文后另起一行给出两种不同的可选回应，格式【回应：第一句｜第二句】。有值得长期记住的新约定时再另写一行【记忆：一句话】。这两行放在任何游戏建议之前。';
    if(bond)system.content+='\n当前游戏关系：'+bond+'。括号内是与上次见面相比的变化。用态度和措辞自然体现亲疏，不念出数字，不推断未确认的恋爱关系。';
    if(scene)system.content+='\n当前游戏场景（仅供参考）：'+JSON.stringify(scene);
    if(names.length)system.content+='\n可用互动：'+JSON.stringify(names)+'。可在回复末尾另起一行用【建议：互动名称】推荐一项，名称必须完全一致。没有合适选项时省略。';
+   if(turn)system.content+=turn.text;
    const r=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal,headers,
-     body:JSON.stringify({model,messages:[system,...historyRows.slice(-12),user],stream:false})});
+     body:JSON.stringify({model,messages:[system,...historyRows.slice(-12).map(({role,content})=>({role,content})),user],stream:false})});
    if(!r.ok){notifyChat('接口返回 HTTP '+r.status+'，请核对设置。');return}
    const answer=(await r.json()).choices?.[0]?.message?.content;
    if(typeof answer!=='string'||!answer.trim()||answer.length>30000){notifyChat('接口未返回可用的文字回复。');return}
@@ -729,7 +779,12 @@ el('talkForm').onsubmit=async e=>{
      }).replace(/^【记忆：([^【】\n]{1,180})】\s*$/gm,(_,v)=>{memory=v.trim();return ''}).trim()||'你想接下来怎么做？';
    }
    const match=reply.match(/(?:^|\n)【建议：([^】\n]{1,48})】$/);
-   const idx=match?names.indexOf(match[1]):-1;
+   if(turn){
+     // Unconfirmed proposals must not change the recap or become a remembered fact.
+     if(/【(?:分支|行动|约定|建议)[：:]/.test(reply)){progress='';memory=''}
+     reply=links.reply(turn,reply)||'你想怎么做？';
+   }
+   const idx=!turn&&match?names.indexOf(match[1]):-1;
    if(idx>=0){
      const target=actions[idx],name=names[idx],next=el('talkNext');
      reply=reply.slice(0,match.index).trim()||'我建议'+name+'。';
@@ -753,7 +808,7 @@ el('talkForm').onsubmit=async e=>{
    if(!first)el('talkText').value='';
    renderChat();
    log.scrollTop=log.scrollHeight;
-   try{await saveChat();notifyChat((remembered?'已记下新约定 · ':'')+(progress?'剧情已更新':story?'本轮未更新剧情进度':'对话已保存')+' · '+new URL(url).hostname)}
+   try{await saveChat();notifyChat((remembered?'已记下新约定 · ':'')+(links.hasChoice?'等待选择 · 尚未执行':progress?'剧情已更新':story?'本轮未更新剧情进度':'对话已保存')+' · '+new URL(url).hostname)}
    catch{notifyChat('回复仅在本次运行可见，本机保存失败。')}
  }catch{notifyChat(ctrl.signal.aborted?'已停止或超时。':'连接失败，请检查网络、地址和接口跨域设置。')}
  finally{clearTimeout(timeout);request=null;lock(false)}
